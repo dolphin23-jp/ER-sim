@@ -16,6 +16,7 @@ import {
 import MapView from './Map'
 import { initial } from './engine'
 import { time, type Config, type Sim } from './model'
+import { Library } from './Library'
 import { cases } from './cases'
 
 export function Logo() {
@@ -63,6 +64,14 @@ export function Help({ close }: { close: () => void }) {
             '院内マップで部屋を選び、医師の行き先を指定できます。問診・診察を中断したときは、保留中の依頼を再開してください。',
           ],
           [
+            '症例集',
+            '主訴・来院経路・症例番号で絞り込み、1名を診療できます。「診断名を表示」は病名を指定して練習したいときに使います。',
+          ],
+          [
+            '薬剤と再評価',
+            '「治療」で薬効分類を選び、「詳細設定」で製剤と適応を選びます。出典は国内の電子添文です。初期表示は一部の成人用量例です。未確認事項・個別判断がある場合は選択が必要です。「経過」のグラフで処置後の測定値を比較できます。',
+          ],
+          [
             '検査と治療',
             '採取と報告には時間差があります。仕事の待ち理由はカルテと稼働状況で確認できます。優先依頼でも進行中の他患者の検査は中断されません。',
           ],
@@ -83,7 +92,7 @@ export function Help({ close }: { close: () => void }) {
           </section>
         ))}
         <p className="caution">
-          全例架空の教材試作版です。病態反応、薬剤、転帰、来院頻度は簡略化した仮設定で、専門家の検証前です。実際の診療判断には使えません。
+          全例架空の教材試作版です。薬剤は成人用電子添文の一部を参考にしています。病態・治療反応、転帰や来院頻度は教育用の仮定で、専門家による検証前です。実際の診療判断には使えません。
         </p>
         <button className="primary" onClick={close}>
           閉じる
@@ -93,25 +102,31 @@ export function Help({ close }: { close: () => void }) {
   )
 }
 type Props = {
+  replay?: Partial<Config>
   last: Sim | null
   start: (c: Config) => void
   resume: () => void
   help: () => void
   warning: string
 }
-export default function Setup({ last, start, resume, help, warning }: Props) {
+export default function Setup({ replay, last, start, resume, help, warning }: Props) {
   const [c, set] = useState<Config>({
     ...initial,
     ...(last?.config ?? {}),
     scenario: '当直',
+    caseIndex: 0,
+    presentation: 0,
+    caseSeed: 0,
     start: initial.start,
     hours: initial.hours,
+    ...replay,
   })
   const [confirm, ask] = useState(false)
   function patch(row: Partial<Config>) {
     set({ ...c, ...row })
   }
   const demo = c.scenario === '演習'
+  const single = c.scenario === '個別'
   const run = () => start({ ...c, seed: crypto.getRandomValues(new Uint32Array(1))[0] })
   function field(
     title: string,
@@ -185,13 +200,15 @@ export default function Setup({ last, start, resume, help, warning }: Props) {
             </button>
           )}
           <div className="seg" role="group" aria-label="当直モード">
-            {(['当直', '演習', '腎臓'] as const).map((s, i) => (
+            {(['当直', '演習', '腎臓', '個別'] as const).map((s, i) => (
               <button key={s} aria-pressed={c.scenario === s} onClick={() => patch({ scenario: s })}>
-                {['通常当直', '2人の演習', '腎疾患中心'][i]}
+                {['通常当直', '2人の演習', '腎疾患中心', '症例集'][i]}
               </button>
             ))}
           </div>
-          {demo ? (
+          {single ? (
+            <Library config={c} patch={patch} />
+          ) : demo ? (
             <div className="explain">
               <b>冬の土曜日　22:36 〜 翌 9:00</b>
               <p>放射線技師はMRIに対応中。CTを待つ患者と、歩いて来院した患者の診療を引き継ぎます。</p>
@@ -248,13 +265,22 @@ export default function Setup({ last, start, resume, help, warning }: Props) {
               )}
             </div>
           )}
+          {single && replay && c.caseIndex === replay.caseIndex && c.caseSeed === replay.caseSeed && (
+            <p className="caution">
+              前回と同じ患者を来院時から診療します。前回の処置や他の患者は引き継ぎません。
+            </p>
+          )}
           <label className="switchrow">
             <input type="checkbox" checked={c.stop} onChange={(e) => patch({ stop: e.target.checked })} />
             <span className="toggle" />
             搬送予告・急変時に自動停止
           </label>
-          <button className="primary launchbtn" onClick={() => (last && !last.ended ? ask(true) : run())}>
-            <span>{demo ? '演習を開始' : '当直を開始'}</span>
+          <button
+            className="primary launchbtn"
+            disabled={single && !cases[c.caseIndex ?? 0]}
+            onClick={() => (last && (!last.ended || replay) ? ask(true) : run())}
+          >
+            <span>{single ? 'この症例を開始' : demo ? '演習を開始' : '当直を開始'}</span>
             <ArrowRight size={20} />
           </button>
           <div className="footnote">

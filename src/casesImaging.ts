@@ -73,7 +73,18 @@ export function caseReport(c: CaseData, name: string, detail = ''): string | und
   if (['CT', 'MRI', 'エコー', 'X線'].includes(name)) {
     const area = detail.match(/(?:^|対象 )(胸腹部|頭部|頸部|胸部|腹部|骨盤|四肢)(?:$| )/)?.[1]
     const requested = area === '胸腹部' ? ['胸部', '腹部'] : area ? [area] : []
-    if (requested.length && !requested.some((k) => regions[k].includes(c.dx))) return noStudy
+    const specific = c.region?.[name as keyof NonNullable<CaseData['region']>]
+    if (
+      requested.length &&
+      !requested.some((k) => (specific ? specific.includes(k) : regions[k].includes(c.dx)))
+    )
+      return noStudy
+    if (
+      name === 'CT' &&
+      !detail.includes('造影') &&
+      /造影欠損|造影不良|造影効果|造影CT|造影早期|造影で|造影域/.test(c.results.CT)
+    )
+      return '今回の単純撮影では、血流と造影効果の評価に制限があります。造影所見は取得していません。'
     if (name === 'CT' && c.dx === '肺血栓塞栓症' && !detail.includes('造影')) {
       return '肺野に広い浸潤影なし。今回の撮影条件では肺動脈内の血栓の評価は困難。'
     }

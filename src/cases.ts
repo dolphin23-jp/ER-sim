@@ -1,3 +1,4 @@
+import { thorax } from './casesThorax'
 import type { CaseData } from './model'
 import type { Frame } from './casesTypes'
 import { supplementalReports } from './casesImaging'
@@ -6,11 +7,23 @@ import { general } from './casesGeneral'
 import { renal } from './casesRenal'
 import { surgery } from './casesSurgery'
 import { emergency } from './casesEmergency'
+import { metabolicCases, renalExtension } from './casesMetabolic'
+import { digest } from './casesDigest'
+import { layersFor, present } from './presentations'
 import { walkin } from './casesWalkin'
 export { caseReport } from './casesImaging'
 export { labRanges, labUnits } from './casesLabs'
 
-const frames: Frame[] = [...general, ...renal, ...surgery, ...emergency, ...walkin]
+const frames: Frame[] = [
+  ...general,
+  ...renal,
+  ...surgery,
+  ...emergency,
+  ...walkin,
+  ...metabolicCases,
+  ...thorax,
+  ...digest,
+]
 const backgrounds = [
   '同居家族が車で迎えに来られる。日常生活は自立している。',
   '独居。近くに住む親族に連絡するには本人の同意が必要。',
@@ -95,9 +108,9 @@ function assemble(frame: Frame, seed: number): CaseData {
     ...frame.labs,
   }
   if (seed) {
-    labs.WBC += jitter(3) * 100
+    labs.WBC = Math.max(100, labs.WBC + jitter(3) * 100)
     labs.Hb = Number((labs.Hb + jitter(2) / 10).toFixed(1))
-    labs.Plt = Number((labs.Plt + jitter(5) / 10).toFixed(1))
+    labs.Plt = Math.max(0.1, Number((labs.Plt + jitter(5) / 10).toFixed(1)))
     // Disease-specific deviations are fixed. Only vary incidental normal labs.
     for (const [key, span] of Object.entries({
       MCV: 4,
@@ -146,9 +159,16 @@ function assemble(frame: Frame, seed: number): CaseData {
     exam.頭位変換 ??= '体位の保持が困難で評価できない。'
   }
   if (/維持透析|維持血液透析|シャント/.test(history)) exam.シャント診察 ??= 'シャントの情報なし。'
+  if (frame.dx === '糖尿病性ケトアシドーシス')
+    Object.assign(results, { 血中ケトン体: 'βヒドロキシ酪酸 7.8 mmol/L。' })
+  if (frame.dx === '急性腎障害') Object.assign(results, { 尿電解質: '尿Na 12 mEq/L、尿Cr 108 mg/dL。' })
+  if (frame.dx === '低ナトリウム血症')
+    Object.assign(results, { 血清浸透圧: '251 mOsm/kg。', 尿電解質: '尿Na 49 mEq/L、尿浸透圧 392 mOsm/kg。' })
   const story = frame.dx === '急性腎盂腎炎' && seed ? '発熱と右側腹部の痛みで救急要請。' : frame.story
   return {
     dx: frame.dx,
+    consult: frame.consult,
+    region: frame.region,
     chief: frame.chief,
     age,
     sex,
@@ -158,6 +178,7 @@ function assemble(frame: Frame, seed: number): CaseData {
     season,
     story,
     history,
+    dryWeight: frame.dryWeight,
     ...(frame.kg ? { kg: frame.kg } : {}),
     ask,
     exam,
@@ -181,17 +202,20 @@ function assemble(frame: Frame, seed: number): CaseData {
     past: frame.past ? { ...frame.past } : undefined,
   }
 }
-export function makeCase(caseIndex: number, seed: number): CaseData {
+export function makeCase(caseIndex: number, seed: number, presentation?: number): CaseData {
   const frame = frames[caseIndex]
   if (!frame) throw new RangeError('未登録の症例番号 ' + caseIndex)
-  return assemble(frame, seed)
+  const c = assemble(frame, seed)
+  const chosen =
+    presentation ?? (seed % 10 < 5 ? 0 : Math.floor(seed / 10) % layersFor(cases[caseIndex]).length)
+  return present(c, chosen, cases[caseIndex])
 }
 export const cases: CaseData[] = frames.map((f) => assemble(f, 0))
 
 // 腎臓モードでは腎後性・代謝性の鑑別、腎機能低下を伴う低血糖も経験できる。
 const renalDiagnoses = new Set([...renal.map((frame) => frame.dx), '急性腎盂腎炎'])
 export function renalCase(c: CaseData): boolean {
-  return renalDiagnoses.has(c.dx)
+  return renalDiagnoses.has(c.dx) || renalExtension.has(c.dx)
 }
 
 // 本施設での担当候補。連絡先の一致と、実際に介入が行われたことは別に扱う。
@@ -289,5 +313,6 @@ const departments: Record<string, string[]> = {
   ],
 }
 export function consultMatches(c: CaseData, specialty: string): boolean {
+  if (c.consult?.includes(specialty)) return true
   return Object.hasOwn(departments, specialty) && departments[specialty].includes(c.dx)
 }

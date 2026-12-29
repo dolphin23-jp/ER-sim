@@ -1,5 +1,8 @@
 import { cases, makeCase, caseReport, consultMatches, renalCase } from './cases'
 import { panels } from './catalog'
+import { layersFor } from './presentations'
+import { renalCourse } from './dialysis'
+import { afterTreatment, evaluate, sampleLabs, schedule } from './trajectory'
 import { isClosed, places, time } from './model'
 import type { Action, Config, Patient, Place, Request, Sim, Staff, Task, Vitals } from './model'
 
@@ -30,6 +33,7 @@ export const available = (p: Patient) => !isClosed(p) && p.status !== '搬送中
 export const pending = (t: Task) => t.state !== '完了' && t.state !== '取消'
 const busy = (t: Task) => t.state === '移動中' || t.state === '実施中'
 const portable = (t: Task) => t.kind === 'consult' || t.kind === 'move'
+const specialtyLabs = ['甲状腺機能', 'コルチゾール', '尿電解質', '血中ケトン体', '血清浸透圧', '腹膜透析排液']
 const img: Record<string, Place> = { CT: 'ct', MRI: 'mri', X線: 'xr' }
 const byId = (s: Sim, id: string) => s.patients.find((p) => p.id === id)
 function random(s: Sim) {
@@ -114,11 +118,14 @@ function arrive(s: Sim, p: Patient, announce = true) {
   if (!s.focus || !s.patients.some((x) => x.id === s.focus && available(x))) s.focus = p.id
 }
 function introduce(s: Sim, index: number, instant = false, demo = false) {
-  const c = makeCase(index, demo ? 0 : Math.floor(random(s) * 2 ** 31))
+  const single = s.config.scenario === '個別'
+  const caseSeed = demo ? 0 : single ? (s.config.caseSeed ?? 0) : Math.floor(random(s) * 2 ** 31)
+  const c = makeCase(index, caseSeed, single ? s.config.presentation : undefined)
   const arrival = s.now + (instant || c.route !== '救急搬送' ? 0 : Math.round(300 + random(s) * 480))
   const p: Patient = {
     id: 'ER-' + String(s.patients.length + 1).padStart(3, '0'),
     index,
+    caseSeed,
     c,
     arrival,
     place: 'entrance',
@@ -145,6 +152,16 @@ function introduce(s: Sim, index: number, instant = false, demo = false) {
     notify(s, p, '搬送予告 ・ ' + c.chief + '　' + time(arrival) + ' 到着予定', c.severity <= 2, true)
   }
   return p
+}
+// Reproduce the original patient, without carrying their chart or treatment back.
+export function replayConfig(p: Patient): Partial<Config> {
+  const presentation = layersFor(cases[p.index]).findIndex((l) => l.name === p.c.presentation)
+  return {
+    scenario: '個別',
+    caseIndex: p.index,
+    caseSeed: p.caseSeed,
+    presentation: Math.max(0, presentation),
+  }
 }
 export function createShift(config: Config): Sim {
   const start = config.scenario === '演習' ? 81360 : config.start * 3600
@@ -217,6 +234,9 @@ export function createShift(config: Config): Sim {
     const tech = s.staff.find((w) => w.id === 'RT')!
     tech.place = tech.from = 'mri'
     s.nextArrival = s.end + 1
+  } else if (config.scenario === '個別') {
+    introduce(s, config.caseIndex ?? 0, true)
+    s.nextArrival = s.end + 1
   } else {
     introduce(s, pick(s), true)
     nextVisit(s)
@@ -270,17 +290,23 @@ function requirements(t: Task): Staff['role'][] {
   if (t.kind === 'consult') return t.name === '外科当直' ? ['医師', '外科医'] : ['医師']
   if (img[t.name]) return ['看護師', '助手', '放射線技師']
   if (t.name === '透析') return ['医師', '臨床工学技士']
+  if (t.name === 'NPPV') return ['医師', '看護師']
   if (['エコー', '気道管理', '創処置', '固定', '止血'].includes(t.name)) return ['医師', '看護師']
-  if (panels[t.name] || ['尿検査', '培養', '迅速検査'].includes(t.name)) return ['看護師', '検査技師']
+  if (t.name === '簡易血糖') return ['看護師']
+  if (specialtyLabs.includes(t.name) || panels[t.name] || ['尿検査', '培養', '迅速検査'].includes(t.name))
+    return ['看護師', '検査技師']
   return ['看護師']
 }
 function duration(t: Task) {
   if (t.kind === 'move') return 1
+  if (t.name === '薬局への照会') return 150
   if (t.kind === 'ask') return 40
   if (t.kind === 'exam') return t.name === '基本診察' ? 180 : 55
   if (t.kind === 'consult') return 150
   if (t.kind === 'transfer') return 420
+  if (t.drugId === 'epinephrine' || t.drugId === 'glucose') return 45
   if (t.name === '透析') return 180
+  if (t.name === '簡易血糖') return 35
   return (
     (
       {
@@ -299,8 +325,9 @@ function duration(t: Task) {
   )
 }
 function waitForResult(t: Task) {
-  if (t.kind !== 'test') return 0
+  if (t.kind !== 'test' || t.name === '簡易血糖') return 0
   if (t.name === '培養') return 86400
+  if (specialtyLabs.includes(t.name)) return ['コルチゾール', '甲状腺機能'].includes(t.name) ? 3600 : 1200
   if (panels[t.name]) return t.name === '血液ガス' ? 150 : 1200
   if (img[t.name]) return 180
   if (t.name === '迅速検査' || t.name === '尿検査') return 600
@@ -373,16 +400,21 @@ function begin(s: Sim, p: Patient, t: Task) {
   if (img[t.name]) p.place = img[t.name]
   if (t.kind === 'test') {
     t.sample = s.now
+    if (t.name === '心電図' && /高カリウム/.test(p.c.dx)) {
+      const k = sampleLabs(p, s.now, s.tasks, ['K'], delivered(p, s.now)).K
+      if (k < 5.8)
+        t.result = '前回懸念された尖鋭なT波は目立たず、QRS幅の延長なし。血清Kの評価には再検が必要。'
+    }
     if (panels[t.name]) {
       t.values = snapshot(s, p, t.name)
       // Routine panels ordered together share a single draw. Blood gas is a separate procedure.
-      if (t.batch !== undefined && t.name !== '血液ガス') {
+      if (t.batch !== undefined && !['血液ガス', '簡易血糖'].includes(t.name)) {
         for (const other of s.tasks) {
           if (
             other.pid !== p.id ||
             other.batch !== t.batch ||
             other.state !== '待機' ||
-            other.name === '血液ガス' ||
+            ['血液ガス', '簡易血糖'].includes(other.name) ||
             !panels[other.name] ||
             other.delay !== t.delay
           )
@@ -398,24 +430,16 @@ function begin(s: Sim, p: Patient, t: Task) {
     }
   }
 }
+function delivered(p: Patient, now: number) {
+  return (p.ivTotal ?? 0) + ivVolume(p, now)
+}
 function snapshot(s: Sim, p: Patient, name: string) {
-  const out: Record<string, number> = {}
-  const done = (n: string) => s.tasks.some((t) => t.pid === p.id && t.name === n && t.state === '完了')
-  for (const k of panels[name] ?? []) {
-    let v = p.c.labs[k]
-    if (!Number.isFinite(v)) continue
-    if (k === 'K' && v > 5 && done('電解質補正')) v = Math.max(4.4, v - 0.7)
-    if (k === '血糖' && v < 70 && done('糖補正')) v = 98
-    if (k === '乳酸') v = Math.max(0.5, v + 0.8 * p.course)
-    if (k === 'Cr' && p.course > 0) v += 0.15 * p.course
-    out[k] = Number(v.toFixed(2))
-  }
-  return out
+  return sampleLabs(p, s.now, s.tasks, panels[name] ?? [], delivered(p, s.now))
 }
 function report(s: Sim, p: Patient, t: Task) {
   t.state = '完了'
   t.report = s.now
-  t.result =
+  t.result ??=
     caseReport(p.c, t.name, t.detail) ??
     (t.values && Object.keys(t.values).length ? '検査結果を受信' : 'この症例では所見データなし')
   if (isClosed(p)) {
@@ -439,7 +463,11 @@ function finishTask(s: Sim, p: Patient, t: Task) {
   }
   if (t.kind === 'ask' || t.kind === 'exam') {
     t.result = (t.kind === 'ask' ? p.c.ask : p.c.exam)[t.name] ?? '情報を取得できませんでした'
+    if (t.name === '持参薬' && p.known['薬局への照会']) t.result = p.known['薬局への照会'].text
+    if (t.name === '基本診察' && p.reassessment)
+      t.result = '初診時所見　' + t.result + '　現在の変化　' + p.reassessment + '。'
     p.known[t.name] = { at: s.now, text: t.result }
+    if (t.name === '薬局への照会') p.known.持参薬 = { ...p.known[t.name] }
     if (t.kind === 'exam' && t.name === '基本診察') measure(s, p, '医師診察時')
     record(s, p, t.name + ' ・ ' + t.result)
     return
@@ -453,6 +481,8 @@ function finishTask(s: Sim, p: Patient, t: Task) {
           : p.c.severity <= 2
             ? '緊急診察を依頼済み。到着まではERで対応を継続してください。'
             : '電話相談済み。経過を共有し、再評価後の方針を相談できます。'
+    if (consultMatches(p.c, t.name))
+      t.result += ' 対応部署で受け入れを調整します。電話だけでは治療は開始されません。'
     notify(s, p, t.name + ' ・ ' + t.result)
     return
   }
@@ -486,64 +516,73 @@ function finishTask(s: Sim, p: Patient, t: Task) {
     p.monitor = true
     p.nextMonitor = s.now + 60
   }
-  if (t.name === '酸素投与') {
-    p.oxygen = t.detail || '酸素投与中'
-    p.v.spo2 = Math.min(100, p.v.spo2 + 4)
+  if (t.detail?.includes('判断のみ記録')) {
+    t.result =
+      '判断のみ記録。担当科に実施を依頼し、経過を再評価してください。本演習ではこの薬効を計算しません。'
+    notify(s, p, t.name + ' ・ ' + t.result)
+    return
   }
-  if (t.name === '解熱鎮痛薬' && p.v.temp > 38) p.v.temp = +(p.v.temp - 0.4).toFixed(1)
+  afterTreatment(p, t, s.now)
   if (t.name === 'バイタル再測定' || t.name === 'モニター') measure(s, p, t.name)
   if (t.name === '透析') {
-    notify(s, p, '血液浄化の条件指示を担当部署が受領')
+    record(s, p, '血液浄化の条件指示 ・ ' + (t.detail || '詳細なし'))
+    notify(
+      s,
+      p,
+      p.dialysisAt
+        ? '血液浄化の条件指示を担当部署が受領 ・ 準備中'
+        : '血液浄化の条件指示を担当部署が受領 ・ 実施可否とアクセスを再確認してください',
+    )
     return
   }
   record(s, p, t.name + ' 実施' + (t.detail ? ' ・ ' + t.detail : ''))
 }
 
-// Fictional trajectories. Progress changes at clinical events, never on UI frames.
+// Only observations, not future trajectory states, enter the patient chart.
 function course(s: Sim, p: Patient) {
-  const c = p.c,
-    v = p.v
-  // Clinical time constants are scenario parameters, not patient-specific forecasts.
-  const actions = s.tasks.filter((t) => t.pid === p.id && t.state === '完了')
-  const consult = actions.find((t) => t.kind === 'consult' && consultMatches(c, t.name))
-  const effect = actions.filter((t) => t.kind === 'treat' && c.effects.includes(t.name))
-  const recent = effect.some((t) => s.now - (t.end ?? 0) <= Math.max(3600, (c.decline ?? 0) * 60))
-  const ongoing = effect.some(
-    (t) => !['輸液', '解熱鎮痛薬', '酸素投与', '安静', '制吐薬', '昇圧薬'].includes(t.name),
-  )
-  const support = recent || ongoing
-  const coordinated = !!consult && c.effects.includes('専門科相談')
-  // A completed call can defer deterioration for one interval only.
-  const withinConsult = coordinated && s.now - (consult!.end ?? s.now) <= (c.decline ?? 90) * 60
-  const delta = support ? -1 : withinConsult ? 0 : c.decline ? 1 : 0
-  p.nextChange = s.now + Math.max(300, (c.decline ?? 90) * 60)
-  if (coordinated && !support && !p.ack) {
-    p.ack = true
-    notify(s, p, consult!.name + 'と対応を調整中。再評価と移送先を確認してください。', true)
+  const step = p.nextChange <= s.now
+  const old = p.v,
+    stage = p.course,
+    previous = p.reassessment
+  p.responses = (p.responses ?? []).filter((n) => n > s.now)
+  if (p.dialysisAt && p.dialysisAt <= s.now) {
+    p.dialysisStart = s.now
+    delete p.dialysisAt
+    const hours = p.renalSession?.hours ?? 4
+    p.dialysisEnd = s.now + hours * 3600
+    schedule(p, s.now, [hours * 60])
+    notify(s, p, '担当部署から血液浄化開始の連絡 ・ 条件指示後の再評価を確認')
   }
-  if (!delta || (p.course <= -1 && support)) return
-  const ceiling = c.severity <= 2 ? 5 : c.severity === 3 ? 2 : 1
-  if (!support && p.course >= ceiling) return
-  p.course += support ? -1 : 1
-  const k = p.course,
-    base = c.vitals
-  v.hr = Math.max(45, base.hr + k * 10)
-  v.sbp = Math.max(50, base.sbp - k * 12)
-  v.dbp = Math.max(28, base.dbp - k * 7)
-  v.rr = Math.max(11, base.rr + k * 3)
-  v.gcs = Math.min(15, Math.max(3, base.gcs - Math.max(0, k - 1) * 2))
-  v.spo2 = Math.min(100, Math.max(65, base.spo2 - k * 3 + (p.oxygen === '室内気' ? 0 : 4)))
-  v.temp = +(v.temp > 37.5 && support ? v.temp - 0.4 : v.temp).toFixed(1)
-  if (p.monitor || p.status === '入院中' || delta === 1)
-    measure(s, p, p.monitor ? 'モニター' : '看護師の再評価')
-  if (delta === 1) {
-    notify(s, p, '状態変化 ・ 血圧 ' + v.sbp + '/' + v.dbp + '、SpO₂ ' + v.spo2 + '%', true)
+  if (p.dialysisEnd === s.now)
+    notify(s, p, '担当部署から血液浄化終了の連絡 ・ 総除水量 ' + renalCourse(p, s.now).removed + ' mL')
+  const r = evaluate(p, s.now, s.tasks, delivered(p, s.now), step)
+  const v = p.v
+  const worse =
+    p.course > stage ||
+    v.spo2 < old.spo2 - 2 ||
+    v.sbp < old.sbp - 12 ||
+    v.gcs < old.gcs ||
+    (r.rebound && previous !== p.reassessment)
+  const change =
+    worse ||
+    p.reassessment !== (previous ?? '') ||
+    Math.abs(v.sbp - old.sbp) >= 5 ||
+    Math.abs(v.spo2 - old.spo2) >= 2 ||
+    Math.abs(v.temp - old.temp) > 0.2 ||
+    Math.abs(old.hr - v.hr) > 5 ||
+    v.gcs !== old.gcs
+  if (!change) return
+  const visible = p.monitor || p.status === '入院中' || worse || p.reassessment !== (previous ?? '')
+  if (!visible) return
+  measure(s, p, p.monitor ? 'モニター' : '看護師の再評価')
+  const summary = '血圧 ' + v.sbp + '/' + v.dbp + '、HR ' + v.hr + '、SpO₂ ' + v.spo2 + '%、GCS ' + v.gcs
+  const note = (p.reassessment && p.reassessment !== previous ? p.reassessment + '。' : '') + summary
+  if (worse) {
+    notify(s, p, '状態変化 ・ ' + note, true)
     if (p.status === '入院中') p.wardAlert = true
-    if (k >= 5 && c.severity <= 2 && v.sbp < 75 && v.spo2 < 85) {
-      close(s, p, '死亡')
-      return
-    }
-  } else if (p.monitor || p.status === '入院中') notify(s, p, '再評価 ・ 前回よりバイタル改善')
+    if (p.course >= 5 && p.c.severity <= 2 && (v.sbp < 60 || v.spo2 < 68 || v.hr < 24)) close(s, p, '死亡')
+  } else if (p.reassessment !== previous || p.course < stage) notify(s, p, '再評価 ・ ' + note)
+  else record(s, p, '再評価 ・ ' + note)
 }
 function moveWaiters(s: Sim) {
   const q = s.patients
@@ -567,6 +606,7 @@ function events(s: Sim) {
     }
     times.push(
       p.nextChange,
+      p.responses?.[0] ?? 0,
       p.recheck ?? 0,
       p.nextCall ?? 0,
       p.morning ?? 0,
@@ -591,7 +631,7 @@ function process(s: Sim) {
       if (p.arrival <= s.now) arrive(s, p)
       continue
     }
-    if (p.nextChange <= s.now) course(s, p)
+    if (p.nextChange <= s.now || (p.responses?.[0] ?? Infinity) <= s.now) course(s, p)
     if (isClosed(p)) continue
     if (p.monitor && (p.nextMonitor ?? 0) <= s.now) {
       measure(s, p, 'モニター')
@@ -715,6 +755,11 @@ export function act(s: Sim, a: Action): string {
     let count = 0
     const batch = s.seq
     for (const item of a.items) {
+      if (
+        item.name === '透析' &&
+        (p.renalSession || s.tasks.some((t) => t.pid === p.id && t.name === '透析' && pending(t)))
+      )
+        continue
       if (
         s.tasks.some(
           (t) =>
@@ -856,6 +901,8 @@ function startInfusion(s: Sim, p: Patient, product: string, amount: number, rate
   endInfusion(s, p)
   p.ivTotal = (p.ivTotal ?? 0) + ivVolume(p, s.now)
   p.iv = { amount, rate, started: s.now, product }
+  const mins = (amount * 60) / rate
+  schedule(p, s.now, [...[10, 30, 60, 90, 120, 180, 240, 360, 480].filter((t) => t < mins), mins])
   record(s, p, product + ' 開始 ・ ' + amount + ' mL / ' + rate + ' mL/h')
 }
 function ivDeadline(p: Patient) {

@@ -1414,3 +1414,97 @@ input:focus-visible + .toggle {
 .decision summary {
   min-height: 44px;
 }
+.library {
+  font-size: 14px;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.library small,
+.library p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.library .textbtn {
+  min-height: 34px;
+}
+.libsearch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 108px;
+  gap: 8px;
+}
+.libsearch label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 10px;
+}
+.libsearch label,
+.libsearch select,
+.library .startfield select {
+  border: 1px solid #c7d9e6;
+  border-radius: 10px;
+  min-height: 44px;
+  color: var(--ink);
+  background: #fff;
+}
+.library .startfield select {
+  appearance: auto;
+  padding: 8px 10px;
+}
+.libsearch select {
+  padding: 0 4px;
+  font-size: 16px;
+}
+.libsearch input {
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  padding: 7px 0;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+}
+.librows {
+  position: relative;
+  height: 190px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #dce9ee;
+  border-radius: 10px;
+}
+.librows p {
+  padding: 10px;
+}
+.librows button {
+  display: grid;
+  text-align: left;
+  grid-template-columns: 28px minmax(0, 1fr) 16px;
+  width: 100%;
+  gap: 8px;
+  padding: 9px 12px;
+  min-height: 58px;
+  align-items: center;
+  border-bottom: 1px solid #e3edf2;
+  font-size: 14px;
+}
+.librows button[aria-pressed='true'] {
+  color: #006d63;
+  background: #e5f6f1;
+  box-shadow: inset 3px 0 0 #047b78;
+}
+.librows button small {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.setup-card .seg button {
+  padding-inline: 3px;
+}
+@media (max-width: 380px) {
+  .setup-card .seg button {
+    font-size: 11px;
+    padding: 2px;
+    min-width: 0;
+  }
+}

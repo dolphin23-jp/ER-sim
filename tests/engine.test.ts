@@ -377,6 +377,8 @@ test('予約した対処は依頼時に効かず、実施後の測定まで以�
   const treatment = task(s, p.id, '解熱鎮痛薬')
   advance(s, treatment.end! - s.now - 1)
   assert.equal(p.v.temp, baseline)
+  advance(s, 1800)
+  assert.equal(p.v.temp, baseline)
   advance(s, 1)
   assert.ok(p.v.temp < baseline)
   assert.equal(first.v.temp, baseline)

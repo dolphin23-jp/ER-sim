@@ -26,6 +26,8 @@ export type Vitals = {
   gcs: number
 }
 export type CaseData = {
+  consult?: string[]
+  region?: Partial<Record<'CT' | 'MRI' | 'X線' | 'エコー', string[]>>
   dx: string
   chief: string
   age: number
@@ -34,6 +36,7 @@ export type CaseData = {
   severity: 1 | 2 | 3 | 4 | 5
   weight: number
   kg?: number
+  dryWeight?: number
   season?: number
   story: string
   history: string
@@ -49,6 +52,8 @@ export type CaseData = {
   meds: string[]
   allergy: string
   past?: Record<string, number>
+  presentation?: string
+  recurrence?: boolean
 }
 export type Entry = { at: number; text: string }
 export type Reading = { at: number; v: Vitals; source: string; oxygen: string }
@@ -57,6 +62,7 @@ export type Kind = 'ask' | 'exam' | 'test' | 'treat' | 'consult' | 'move' | 'tra
 export type Request = {
   kind: Kind
   name: string
+  drugId?: string
   detail?: string
   urgent?: boolean
   delay?: number
@@ -98,6 +104,7 @@ export type Plan = {
 export type Patient = {
   id: string
   index: number
+  caseSeed?: number
   c: CaseData
   arrival: number
   place: Place
@@ -109,6 +116,13 @@ export type Patient = {
   oxygen: string
   monitor: boolean
   course: number
+  responses?: number[]
+  renalSession?: import('./dialysis').RenalSession
+  dialysisAt?: number
+  dialysisStart?: number
+  dialysisEnd?: number
+  reassessment?: string
+  lastVolume?: number
   nextChange: number
   known: Record<string, Entry>
   draft: Record<string, string>
@@ -149,7 +163,10 @@ export type Config = {
   pace: '標準' | 'ゆったり' | '多忙'
   specialty: string
   seed: number
-  scenario: '当直' | '演習' | '腎臓'
+  scenario: '当直' | '演習' | '腎臓' | '個別'
+  caseIndex?: number
+  presentation?: number
+  caseSeed?: number
   stop: boolean
 }
 export type Notice = Entry & { pid: string; urgent: boolean; read: boolean; id: number }

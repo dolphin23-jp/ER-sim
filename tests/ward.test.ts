@@ -107,9 +107,9 @@ test('専門科相談後の悪化は最新の測定値を伴う状態変化と�
     pid = p.id
   act(s, { type: 'order', pid, items: [{ kind: 'consult', name: '泌尿器科' }] })
   advance(s, p.nextChange - s.now)
-  assert.equal(p.course, 0)
-  advance(s, p.nextChange - s.now)
   assert.equal(p.course, 1)
+  advance(s, p.nextChange - s.now)
+  assert.equal(p.course, 2)
   assert.equal(p.readings[0].at, s.now)
   assert.ok(s.notices.some((n) => n.at === s.now && n.urgent && n.text.includes('状態変化')))
 })

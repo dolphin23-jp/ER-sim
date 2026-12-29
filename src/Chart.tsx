@@ -1,3 +1,5 @@
+import { renalCourse } from './dialysis'
+import Trends from './Trends'
 import { useLayoutEffect, useRef } from 'react'
 import {
   Activity,
@@ -595,6 +597,27 @@ function Course({ ctx }: { ctx: ChartView }) {
   return (
     <>
       <Infusion ctx={ctx} />
+      {p.renalSession && (
+        <Section title={'血液浄化 ・ ' + p.renalSession.mode}>
+          <p>
+            {p.dialysisAt != null
+              ? '準備中　開始予定 ' + stamp(p.dialysisAt)
+              : p.dialysisEnd && p.dialysisEnd <= ctx.sim.now
+                ? '終了'
+                : p.closedAt != null
+                  ? '担当終了'
+                  : '実施中'}
+            　{p.renalSession.hours}時間指示
+          </p>
+          <p>
+            累積除水量 {renalCourse(p, ctx.sim.now).removed} mL ／ 目標 {p.renalSession.goal} mL
+          </p>
+          <p className="ec-note">
+            除水は指定速度、数値の指定がない場合は等速で推定します。終了後の再採血は別途依頼します。
+          </p>
+        </Section>
+      )}
+      <Trends patient={p} tasks={ctx.tasks} />
       {!!ctx.active.length && (
         <Section title="進行中の依頼">
           <Work ctx={ctx} tasks={ctx.active} />
@@ -664,12 +687,18 @@ function Course({ ctx }: { ctx: ChartView }) {
 function Diagnoses({ ctx }: { ctx: ChartView }) {
   const { patient: p, send, patch, locked } = ctx
   const { dxName: name, dxRole: role = '主病', dxState: certainty = '疑い' } = p.draft
+  const match = (text: string) =>
+    text === name ||
+    text
+      .normalize('NFKC')
+      .toLowerCase()
+      .includes((p.draft.dxFilter || '').normalize('NFKC').toLowerCase().trim())
   const exists = p.diagnoses.some((d) => d.name === name)
   const save = () => {
     if (!name || !role || !certainty) return
     const diagnoses = p.diagnoses.filter((d) => d.name !== name)
     send({ type: 'diagnose', pid: p.id, diagnoses: [...diagnoses, { name, role, certainty }] })
-    patch({ dxName: '' })
+    patch({ dxName: '', dxFilter: '' })
   }
   return (
     <div className="ec-split ec-stack">
@@ -723,6 +752,23 @@ function Diagnoses({ ctx }: { ctx: ChartView }) {
       {!locked && (
         <Section title={exists ? '診断を変更' : '診断を追加'}>
           <label className="ec-field">
+            <span>病名を絞り込む</span>
+            <input
+              type="search"
+              placeholder="例　腎、低血糖"
+              value={p.draft.dxFilter || ''}
+              onChange={(e) => patch({ dxFilter: e.target.value })}
+              style={{
+                minWidth: 0,
+                width: '100%',
+                fontSize: 16,
+                padding: 10,
+                borderRadius: 9,
+                border: '1px solid #cbdde8',
+              }}
+            />
+          </label>
+          <label className="ec-field">
             <span>病名</span>
             <span className="ec-picker">
               <select
@@ -732,12 +778,12 @@ function Diagnoses({ ctx }: { ctx: ChartView }) {
               >
                 <option value="">病名を選ぶ</option>
                 <optgroup label="症候診断">
-                  {primarySymptoms.map((n) => (
+                  {primarySymptoms.filter(match).map((n) => (
                     <option key={n}>{n}</option>
                   ))}
                 </optgroup>
                 <optgroup label="疾患名">
-                  {conditions.map((n) => (
+                  {conditions.filter(match).map((n) => (
                     <option key={n}>{n}</option>
                   ))}
                 </optgroup>

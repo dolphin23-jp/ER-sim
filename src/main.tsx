@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import Setup, { Help } from './Setup'
 import Shift, { Review } from './Shift'
-import { act, advance, createShift } from './engine'
+import { act, advance, createShift, replayConfig } from './engine'
 import { load, save } from './store'
-import type { Action, Sim } from './model'
+import type { Action, Sim, Config } from './model'
 import './style.css'
 
 function App() {
+  const [replay, setReplay] = useState<Partial<Config>>()
   const [session, setSession] = useState<Sim | null>(null),
     [ready, setReady] = useState(false),
     [inside, enter] = useState(false)
@@ -86,6 +87,7 @@ function App() {
   }, [])
   if (!ready) return <p className="boot">当直の準備中…</p>
   const home = () => {
+    setReplay(undefined)
     if (session) {
       session.speed = 0
       void persist(session)
@@ -99,6 +101,7 @@ function App() {
     <>
       {!session || !inside ? (
         <Setup
+          replay={replay}
           last={session}
           start={(config) => {
             const next = createShift(config)
@@ -112,7 +115,14 @@ function App() {
           warning={warning}
         />
       ) : session.ended ? (
-        <Review s={session} home={home} />
+        <Review
+          s={session}
+          home={home}
+          retry={(p) => {
+            home()
+            setReplay(replayConfig(p))
+          }}
+        />
       ) : (
         <Shift sim={session} update={change} send={send} home={home} help={guide} warning={warning} />
       )}

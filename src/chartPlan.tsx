@@ -1,3 +1,5 @@
+import { ivFluids, ProductReferences } from './chartDrugs'
+import { DrugCard, medicationDraft, oral, prnChoices } from './chartDrugs'
 import { useLayoutEffect, useRef } from 'react'
 import { ArrowLeft, Bed, Check, ClipboardCheck, Eye, FileCheck2, History, TriangleAlert } from 'lucide-react'
 import type { Patient, Plan } from './model'
@@ -106,7 +108,7 @@ const infuse: Choice[] = [
   ['nextDose', '次回投与', ['投与記録を確認後', '入室時', '夜間', '翌朝', 'なし']],
 ]
 const fluid: Choice[] = [
-  ['liquid', '輸液製剤', ['学習用輸液 A', '学習用輸液 B', '学習用輸液 C']],
+  ['liquid', '輸液製剤', ivFluids],
   ['volume', '輸液量', ['100 mL', '250 mL', '500 mL', '1000 mL']],
   ['rate', '速度', ['20', '40', '60', '80', '100', '120', '150', '200', '250'].map((v) => v + ' mL/h')],
   ['start', '輸液開始', ['入室時', '現在の輸液終了時', '再評価後']],
@@ -140,15 +142,12 @@ const thresholds: Record<string, readonly string[]> = {
   意識状態の変化: ['新たな意識障害', 'GCS低下', '覚醒困難', '不穏出現'],
 }
 const group = (title: string, rows: Choice[]): Group => ({ title, rows })
+const needsPharmacy = (p: Patient) => '薬局への照会' in p.c.ask && !p.known['薬局への照会']
+const medicationList = (p: Patient) => (p.known['持参薬'] && !needsPharmacy(p) ? p.c.meds : [])
 function groupsFor(to: To, p: Patient, v: Values): Group[] {
   if (to === '帰宅')
     return [
       group('処方・説明', [
-        [
-          'prescription',
-          '帰宅処方',
-          ['なし', '学習用 解熱鎮痛薬', '学習用 制吐薬', '学習用 抗菌薬', '既存処方を確認'],
-        ],
         [
           'safety',
           '再受診の条件',
@@ -187,8 +186,8 @@ function groupsFor(to: To, p: Patient, v: Values): Group[] {
       group('本人・家族', family),
     ]
   const meds: Choice[] = [['meds', '持参薬', [...medActions, '個別指示', 'なし']]]
-  if (p.known['持参薬'] && p.c.meds.length && v.meds === '個別指示') {
-    p.c.meds.forEach((name, j) => meds.push(['med' + j, name, medActions]))
+  if (v.meds === '個別指示') {
+    medicationList(p).forEach((name, j) => meds.push(['med' + j, name, medActions]))
   }
   if (meds.some(([k]) => v[k] === '照会中'))
     meds.push(
@@ -203,24 +202,11 @@ function groupsFor(to: To, p: Patient, v: Values): Group[] {
       ['lastDose', '最終内服', ['朝', '昼', '夕', '就寝前', '本日未服用', '確認中']],
       ['resumeDose', '次回内服', ['通常どおり', '医師確認後', '食事再開時', '翌朝から', '投与なし']],
     )
-  meds.push([
-    'oral',
-    '新規内服',
-    ['なし', '学習用 解熱鎮痛薬', '学習用 制吐薬', '学習用 抗菌薬', '別途指示', '翌朝に再評価'],
-  ])
-  if (v.oral?.startsWith('学習用'))
-    meds.push(
-      ['oralDose', '内服量', ['架空標準量', '個別調整量', '照会後に決定']],
-      ['oralStart', '内服開始', ['入室時', '食事再開後', '就寝前', '翌朝']],
-      ['oralNext', '内服間隔', ['単回', '定時', '次回は再評価後']],
-    )
+  if (v.oral?.includes('｜')) meds.push(['oralStart', '内服開始', ['入室時', '食事再開後', '就寝前', '翌朝']])
   meds.push(['asNeeded', '頓用', ['なし', '発熱時', '疼痛時', '嘔気時', '不眠時', '不穏時']])
   if (v.asNeeded && v.asNeeded !== 'なし')
     meds.push(
-      ['prnDrug', '頓用薬', ['学習用製剤 A', '学習用製剤 B', '学習用製剤 C']],
-      ['prnRoute', '頓用経路', ['経口', '静注', '点滴']],
-      ['prnNext', '再使用', ['単回', '事前に医師へ連絡', '指示の範囲内で反復']],
-      ['prnLimit', '使用上限', ['1回', '2回', '3回', '4回']],
+      ['prnNext', '再使用', ['単回', '再使用前に必ず医師へ連絡']],
       ['prnHold', '見合わせ', ['症状消失時', 'バイタルの変化時', '意識状態の変化時', '内服困難時']],
       ['prnCall', '無効時', ['当直医に連絡', '担当科へ連絡']],
     )
@@ -326,9 +312,25 @@ export default function ChartPlan({ ctx }: { ctx: ChartView }) {
       planReview: '',
       preset: '',
     })
+  if (v.liquid && !ivFluids.includes(v.liquid)) v.liquid = ''
   const groups = groupsFor(to, p, v)
   const all = groups.flatMap((g) => g.rows)
   const fields = fieldsToRecord(all, v)
+  const oralKey = ward ? 'oral' : 'prescription'
+  const dischargeMed = medicationDraft(ctx, oralKey, oral, v)
+  const prnList = prnChoices(v.asNeeded)
+  const prnMed = medicationDraft(ctx, 'prnDrug', prnList, v)
+  const hasPrn = ward && prnList.length > 0
+  const hasOral = (ward || to === '帰宅') && !!dischargeMed.drug
+  if (
+    (ward || to === '帰宅') &&
+    v[oralKey] &&
+    !hasOral &&
+    ['なし', '既存処方を確認', '別途指示', '翌朝に再評価'].includes(v[oralKey])
+  )
+    fields[ward ? '新規内服' : '帰宅処方'] = v[oralKey]
+  if (hasOral) fields[ward ? '新規内服' : '帰宅処方'] = dischargeMed.detail
+  if (hasPrn && prnMed.drug) fields['頓用薬'] = prnMed.detail
   const monitoring = !!fields['翌朝検査'] && fields['翌朝検査'] !== 'なし'
   const awaiting = active.filter((t) => t.kind === 'test')
   const openTests = tasks.filter((t) => t.kind === 'test' && t.state === '完了' && !t.read)
@@ -340,24 +342,37 @@ export default function ChartPlan({ ctx }: { ctx: ChartView }) {
   if (ward && v.food === '絶食' && Object.values(fields).includes('継続'))
     safety.push('絶食中の持参薬を継続します。服用方法を確認してください。')
   if (ward && !p.known['持参薬']) safety.push('まだ持参薬を確認していません。')
+  else if (ward && needsPharmacy(p)) safety.push('薬局への照会が済んでいません。')
+  if (hasPrn && hasOral && prnMed.drug?.id === dischargeMed.drug?.id)
+    safety.push('定期薬と頓用薬が同成分です。使用上限と投与間隔を確認してください。')
+  if (ward && v.food === '絶食' && hasOral)
+    safety.push('絶食中に内服を開始する場合は投与時刻と飲水の指示を確認してください。')
+  if (ward && v.asNeeded && v.asNeeded !== 'なし' && !hasPrn)
+    safety.push('この症状の頓用薬は未収載です。投与前に当直医へ照会してください。')
   const error =
-    to === '経過観察' && !v.recheck
-      ? '再評価時刻を選択してください。'
-      : (to === '転送' || to === '手術' || (ward && v.accepted)) && v.accepted !== '受諾済み'
-        ? '受諾済みであることを確認してください。'
-        : to === '帰宅' && awaiting.length && (!v.owner || v.owner === '未報告なし')
-          ? '未報告の検査の確認者を選択してください。'
-          : ward && monitoring && !v.morning
-            ? '翌朝検査の時刻を選択してください。'
-            : ward && v.iv === '新規輸液' && (!v.liquid || !v.volume || !v.rate || !v.start)
-              ? '輸液製剤・量・速度・輸液開始を選択してください。'
-              : ward && Object.values(fields).includes('照会中') && (!v.inquiry || !v.until || !v.interim)
-                ? '持参薬の確認者・回答期限・回答までの対応を選択してください。'
-                : ward &&
-                    v.meds === '個別指示' &&
-                    (!p.known['持参薬'] || !p.c.meds.length || p.c.meds.some((_, j) => !v['med' + j]))
-                  ? '持参薬を確認し、各薬剤の指示を選択してください。'
-                  : ''
+    hasOral && dischargeMed.invalid
+      ? dischargeMed.invalid
+      : hasPrn && prnMed.invalid
+        ? prnMed.invalid
+        : to === '経過観察' && !v.recheck
+          ? '再評価時刻を選択してください。'
+          : (to === '転送' || to === '手術' || (ward && v.accepted)) && v.accepted !== '受諾済み'
+            ? '受諾済みであることを確認してください。'
+            : to === '帰宅' && awaiting.length && (!v.owner || v.owner === '未報告なし')
+              ? '未報告の検査の確認者を選択してください。'
+              : ward && monitoring && !v.morning
+                ? '翌朝検査の時刻を選択してください。'
+                : ward && v.iv === '新規輸液' && (!v.liquid || !v.volume || !v.rate || !v.start)
+                  ? '輸液製剤・量・速度・輸液開始を選択してください。'
+                  : ward && Object.values(fields).includes('照会中') && (!v.inquiry || !v.until || !v.interim)
+                    ? '持参薬の確認者・回答期限・回答までの対応を選択してください。'
+                    : ward &&
+                        v.meds === '個別指示' &&
+                        (!medicationList(p).length || medicationList(p).some((_, j) => !v['med' + j]))
+                      ? needsPharmacy(p)
+                        ? '問診で「薬局への照会」を行い、薬剤名を確認してください。'
+                        : '持参薬を確認し、各薬剤の指示を選択してください。'
+                      : ''
   const anchor = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (review) anchor.current?.scrollIntoView({ block: 'start' })
@@ -493,7 +508,7 @@ export default function ChartPlan({ ctx }: { ctx: ChartView }) {
           title={ward ? '入院指示簿' : to + 'の指示'}
           action={
             <span className="ec-badge">
-              {Object.keys(fields).length} / {all.length}
+              {all.filter(([k]) => v[k]).length} / {all.length}
             </span>
           }
         >
@@ -511,9 +526,9 @@ export default function ChartPlan({ ctx }: { ctx: ChartView }) {
               {g.title.includes('持参薬') && (
                 <div className="ec-panel">
                   {p.known['持参薬']?.text || '持参薬は未確認です。'}
-                  {!p.known['持参薬'] && (
+                  {(!p.known['持参薬'] || needsPharmacy(p)) && (
                     <button className="ec-link" onClick={() => go('問診・診察')}>
-                      問診へ
+                      {needsPharmacy(p) && p.known['持参薬'] ? '薬局への照会は問診へ' : '問診へ'}
                     </button>
                   )}
                 </div>
@@ -521,8 +536,47 @@ export default function ChartPlan({ ctx }: { ctx: ChartView }) {
               {g.title.includes('帰宅手段') && (
                 <div className="ec-panel">生活・支援　{p.known['生活・支援']?.text || '未確認'}</div>
               )}
-              {g.title.includes('輸液') && <Infusion ctx={ctx} />}
-              <Fields rows={g.rows} form={v} patch={change} />
+              {g.title.includes('輸液') && (
+                <>
+                  <Infusion ctx={ctx} />
+                  {v.iv === '新規輸液' && <ProductReferences items={[v.liquid]} />}
+                </>
+              )}
+              <Fields
+                rows={g.rows}
+                form={v}
+                patch={(values) =>
+                  change(
+                    'asNeeded' in values
+                      ? { ...values, prnDrug: '', 'prnDrug.review': '', 'prnDrug.dose': '' }
+                      : values,
+                  )
+                }
+              />
+              {(g.title.includes('持参薬') || g.title === '処方・説明') && (
+                <>
+                  <DrugCard
+                    ctx={ctx}
+                    title={ward ? '新規内服' : '帰宅処方'}
+                    rxKey={oralKey}
+                    choices={oral}
+                    form={v}
+                    patch={change}
+                    extra={ward ? ['なし', '別途指示', '翌朝に再評価'] : ['なし', '既存処方を確認']}
+                  />
+                  {hasPrn && (
+                    <DrugCard
+                      ctx={ctx}
+                      title="頓用薬"
+                      rxKey="prnDrug"
+                      choices={prnList}
+                      form={v}
+                      patch={change}
+                    />
+                  )}
+                  <small>薬剤は申し送りに記録します。投薬の実施は治療画面から依頼してください。</small>
+                </>
+              )}
             </Fold>
           ))}
           <small>選択した項目だけ記録します。医薬品と指示条件は学習用です。</small>

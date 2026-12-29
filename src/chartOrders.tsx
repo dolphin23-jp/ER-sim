@@ -1,9 +1,10 @@
+import { ivFluids, hdFluids, continuousFluid, anticoagulants, ProductReferences } from './chartDrugs'
+import { medicines, categoryChoices, DrugCard, medicationDraft, latestLab } from './chartDrugs'
 import { useRef } from 'react'
 import {
   ArrowDown,
   Check,
   ChevronRight,
-  CircleAlert,
   Droplets,
   FlaskConical,
   HeartPulse,
@@ -28,7 +29,6 @@ import {
   stamp,
   type ChartView,
   type Choice,
-  type Values,
 } from './chartUi'
 
 const bundles: Record<string, string[]> = {
@@ -41,21 +41,6 @@ const bundles: Record<string, string[]> = {
   外傷: ['血算', '生化学', '凝固'],
 }
 const imaging = ['エコー', 'X線', 'CT', 'MRI']
-const medicines = [
-  '抗菌薬',
-  '解熱鎮痛薬',
-  '制吐薬',
-  '気管支拡張薬',
-  '抗アレルギー薬',
-  '昇圧薬',
-  '利尿薬',
-  '糖補正',
-  '電解質補正',
-  '抗けいれん薬',
-  '抗血栓薬',
-  '消化管治療薬',
-  '鎮痙薬',
-]
 const bedside = treatments.filter((n) => !medicines.includes(n) && n !== '透析')
 const yesNo = ['あり', 'なし', '確認中']
 const dialysisMain: Choice[] = [
@@ -81,7 +66,7 @@ const dialysisRows = (mode: string) => {
   const continuous = mode?.startsWith('C')
   if (mode && !['CHF', 'ECUM'].includes(mode)) {
     rows.push(
-      ['solution', '透析液', ['院内製剤 A', '院内製剤 B', '院内製剤 C']],
+      ['solution', '透析液', continuous ? [continuousFluid, '専門科と調整'] : [...hdFluids, '専門科と調整']],
       ['dialysate', '透析液流量', continuous ? replacement : dialysate],
     )
   }
@@ -95,6 +80,7 @@ const dialysisRows = (mode: string) => {
       ],
     )
   }
+  if (mode === 'CHF') rows.push(['solution', '補充液', [continuousFluid, '専門科と調整']])
   if (continuous && mode !== 'CHD') rows.push(['filtration', '濾過流量', replacement])
   rows.push(
     [
@@ -114,7 +100,7 @@ const dialysisRows = (mode: string) => {
         ),
       ],
     ],
-    ['anticoag', '抗凝固', ['なし', '院内製剤 A', '院内製剤 B', '専門科と調整']],
+    ['anticoag', '抗凝固', ['なし', ...anticoagulants, '専門科と調整']],
     ['watch', '監視項目', ['循環動態', '不整脈', '意識状態', 'アクセス', '全項目']],
     ['after', '終了時確認', ['体重・血圧', '採血・電解質', '血液ガス', '全項目']],
   )
@@ -124,19 +110,9 @@ const detailOf = (fields: Record<string, string>) =>
   Object.entries(fields)
     .map(([key, v]) => key + ' ' + v)
     .join(' ／ ')
-const medRows = (name: string, uncertain: boolean): Choice[] => [
-  [
-    name + '-dose',
-    '架空用量',
-    uncertain ? ['暫定量を指定', '薬剤師に確認済み', '専門科と協議済み'] : ['標準量', '調整量 A', '調整量 B'],
-  ],
-  [name + '-route', '経路', ['経口', '静注', '点滴', '吸入', '筋注', '皮下注']],
-  [name + '-interval', '間隔', ['単回', '反復指示を別途作成', '持続', '頓用']],
-  [name + '-evaluation', '再評価', ['症状', 'バイタル', '採血', '医師診察']],
-]
 const detailRows: Record<string, Choice[]> = {
   輸液: [
-    ['ivType', '輸液製剤', ['学習用輸液 A', '学習用輸液 B', '学習用輸液 C']],
+    ['ivType', '輸液製剤', ivFluids],
     ['ivVolume', '量', ['100 mL', '250 mL', '500 mL', '1000 mL']],
     [
       'ivSpeed',
@@ -221,20 +197,10 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
     later = form[base + 'later']
   const setItems = (add: string[], remove: string[] = []) =>
     patch(Object.fromEntries([...add.map((n) => [base + n, '1']), ...remove.map((n) => [base + n, ''])]))
-  const latestCr = tasks
-    .filter((t) => t.state === '完了' && t.values?.Cr != null)
-    .sort((a, b) => (b.sample ?? b.at) - (a.sample ?? a.at))[0]?.values?.Cr
-  const kidneyUnknown =
-    latestCr == null || p.c.past?.Cr == null || latestCr > 1.2 || Math.abs(latestCr - p.c.past.Cr) >= 0.3
-  const uncertain = (n: string) =>
-    kidneyUnknown && ['抗菌薬', '利尿薬', '電解質補正', '抗けいれん薬', '抗血栓薬'].includes(n)
-  const fields = (n: string) => (medicines.includes(n) ? medRows(n, uncertain(n)) : configure(ctx, n))
-  const defaults: Values = {}
-  for (const n of medicines) {
-    if (!uncertain(n)) defaults[n + '-dose'] = '標準量'
-    defaults[n + '-interval'] = '単回'
-  }
-  const filled = { ...defaults, ...form }
+  const latestCr = latestLab(tasks, 'Cr')?.values?.Cr
+  const fields = (n: string) => configure(ctx, n)
+  const medication = (name: string) => medicationDraft(ctx, 'rx.' + name, categoryChoices(name), form)
+  const filled = { ...form }
   // A new result or a modality change may invalidate an unconfirmed choice.
   for (const n of draft)
     for (const [key, , opts] of fields(n)) {
@@ -242,19 +208,28 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
     }
   const orderDetails = (n: string) => {
     const detail = fieldsToRecord(fields(n), filled)
-    if (medicines.includes(n)) detail['製剤'] = '学習用'
+    if (medicines.includes(n) && !medication(n).drug?.doses.length) return medication(n).detail
+    if (medicines.includes(n))
+      return (
+        medication(n).detail +
+        ' ／ ' +
+        (medication(n).drug?.route.includes('持続') ? '開始のみ' : '今回1回のみ')
+      )
     return detailOf(detail)
   }
   const firstIssue = draft.flatMap((n) => {
     if (n === '透析') {
+      if (p.renalSession || active.some((t) => t.name === '透析'))
+        return ['この演習では1患者につき血液浄化1回までです。経過で進行を確認してください。']
+      if (filled.uf === 'DWまで' && (!p.c.dryWeight || !p.known.体重と尿量))
+        return ['DWと現在体重の問診情報が必要です。確認できない場合は除水目標を再検討してください。']
       const missing = fields(n).filter(([k]) => !filled[k])
       if (missing.length)
         return ['透析条件 ・ ' + missing.map(([, l]) => l).join('、') + 'を選択してください。']
     }
     if (n === '輸液' && (!filled.ivType || !filled.ivVolume || !filled.ivSpeed))
       return ['詳細設定から輸液製剤・量・速度を選択してください。']
-    if (medicines.includes(n) && !filled[n + '-dose'])
-      return [n + ' ・ 腎機能を確認のうえ、架空用量を選択してください。']
+    if (medicines.includes(n) && medication(n).invalid) return [n + ' ・ ' + medication(n).invalid]
     return []
   })[0]
   const submit = () => {
@@ -262,12 +237,18 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
     const items: Request[] = draft.map((name) => ({
       name,
       detail: orderDetails(name) || undefined,
+      drugId: medicines.includes(name) ? medication(name).drug?.id : undefined,
       urgent,
       delay: spanChoice(later) * 60,
       kind: !isTreat ? 'test' : consults.includes(name) ? 'consult' : 'treat',
     }))
     order(items)
     patch({
+      ...Object.fromEntries(
+        draft
+          .filter((n) => medicines.includes(n))
+          .flatMap((n) => ['', '.dose', '.review'].map((suffix) => ['rx.' + n + suffix, ''])),
+      ),
       ...Object.fromEntries(draft.map((n) => [base + n, ''])),
       [base + 'urgent']: '',
       [base + 'later']: '',
@@ -287,7 +268,7 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
       ))}
     </div>
   )
-  const selectedExtra = draft.filter((n) => fields(n).length)
+  const selectedExtra = draft.filter((n) => fields(n).length || medicines.includes(n))
   const repeating = draft.filter((n) => active.some((t) => t.name === n))
   const done = draft.filter((n) => tasks.some((t) => t.name === n && t.state === '完了'))
   return (
@@ -376,7 +357,7 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
               </div>
               {options(medicines)}
               <p className="ec-note">
-                製剤と用量は架空です。投与量・間隔・速度はシミュレーション上の指示に記録され、実薬の効果量は計算しません。
+                分類を選び、詳細設定で薬剤と適応を指定します。電子添文に基づく成人の用量例です。今回の投与・開始のみを依頼します。上限、相互作用、禁忌を網羅せず、実際の診療には使えません。
               </p>
             </Section>
             <Section
@@ -412,27 +393,41 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
                 </>
               }
             >
-              {selectedExtra.map((n) => (
-                <Fold
-                  key={n}
-                  title={n}
-                  initial
-                  badge={
-                    <small>
-                      {fields(n).filter(([k]) => filled[k]).length} / {fields(n).length}
-                    </small>
-                  }
-                >
-                  {n === '透析' && <DialysisSummary ctx={ctx} />}
-                  {uncertain(n) && (
-                    <div className="ec-panel ec-warn ec-tip">
-                      <CircleAlert size={15} />
-                      腎機能の確認が必要です。用量の自動設定を保留しています。
-                    </div>
-                  )}
-                  <Fields rows={fields(n)} form={filled} patch={patch} />
-                </Fold>
-              ))}
+              {selectedExtra.map((n) =>
+                medicines.includes(n) ? (
+                  <Fold
+                    key={n}
+                    title={n}
+                    initial
+                    badge={<small>{medication(n).dose ? '選択済み' : '要確認'}</small>}
+                  >
+                    <DrugCard
+                      ctx={ctx}
+                      rxKey={'rx.' + n}
+                      choices={categoryChoices(n)}
+                      form={form}
+                      patch={patch}
+                      title="薬剤・適応"
+                    />
+                  </Fold>
+                ) : (
+                  <Fold
+                    key={n}
+                    title={n}
+                    initial
+                    badge={
+                      <small>
+                        {fields(n).filter(([k]) => filled[k]).length} / {fields(n).length}
+                      </small>
+                    }
+                  >
+                    {n === '透析' && <DialysisSummary ctx={ctx} />}
+                    <Fields rows={fields(n)} form={filled} patch={patch} />
+                    {n === '輸液' && <ProductReferences items={[filled.ivType]} />}
+                    {n === '透析' && <ProductReferences items={fields(n).map(([id]) => filled[id])} />}
+                  </Fold>
+                ),
+              )}
             </Section>
           </div>
         )}
@@ -470,6 +465,22 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
               {p.id} ・ {p.c.age}歳 {p.c.sex}性
             </b>
             <p>{draft.join('、') || '依頼する項目を選択してください。'}</p>
+            {draft
+              .filter((n) => medicines.includes(n))
+              .map((n) => {
+                const rx = medication(n)
+                return (
+                  rx.drug && (
+                    <p key={n}>
+                      <strong>
+                        {rx.drug.label}　{rx.dose || '用量未選択'}
+                      </strong>
+                      <br />
+                      {rx.drug.route} ・ {rx.drug.indication}
+                    </p>
+                  )
+                )
+              })}
             {!!selectedExtra.length && (
               <button
                 className="ec-link ec-wide"

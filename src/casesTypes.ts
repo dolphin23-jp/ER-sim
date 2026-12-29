@@ -1,5 +1,7 @@
 /** 架空の症例原稿。値は画面と経過の検証用であり、臨床用の基準・治療ではない。 */
 export interface Frame {
+  consult?: string[]
+  region?: Partial<Record<'CT' | 'MRI' | 'X線' | 'エコー', string[]>>
   dx: string
   chief: string
   // 初期年齢、性別、来院経路、緊急度、選択重み、季節（1 春〜4 冬）
@@ -15,6 +17,7 @@ export interface Frame {
   time?: number
   history?: string
   kg?: number
+  dryWeight?: number
   meds?: string[]
   allergy?: string
   social?: string

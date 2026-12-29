@@ -1,3 +1,4 @@
+import Trends from './Trends'
 import { useState, type ReactNode } from 'react'
 import {
   Activity,
@@ -43,6 +44,8 @@ function taskSummary(s: Sim, p: Patient) {
   if (p.status === '引継待ち') return 'ユニット受諾待ち'
   if (t) return t.name + ' ・ ' + (t.reason ?? t.state)
   if (unread.length) return '未確認の検査 ' + unread.length + '件'
+  if (p.dialysisAt) return '血液浄化 準備中 ・ ' + time(p.dialysisAt) + ' 予定'
+  if (p.dialysisEnd && s.now < p.dialysisEnd) return '血液浄化中 ・ ' + time(p.dialysisEnd) + ' 終了予定'
   if (p.recheck) return '再評価予定 ' + time(p.recheck)
   return p.known['基本診察'] ? '診察済み' : p.status === '入院中' ? '入院中' : '診察待ち'
 }
@@ -223,7 +226,7 @@ function DecisionHistory({ p, tasks }: { p: Patient; tasks: Task[] }) {
     </section>
   )
 }
-export function Review({ s, home }: { s: Sim; home: () => void }) {
+export function Review({ s, home, retry }: { s: Sim; home: () => void; retry: (p: Patient) => void }) {
   const [chosen, set] = useState(s.patients[0].id)
   const p = s.patients.find((x) => x.id === chosen)!,
     tasks = s.tasks.filter((t) => t.pid === p.id)
@@ -297,6 +300,15 @@ export function Review({ s, home }: { s: Sim; home: () => void }) {
             </div>
             <h3>症例設定上の診断</h3>
             <p className="reviewDx">{p.c.dx}</p>
+            <p className="subtle">
+              症例 {String(p.index + 1).padStart(3, '0')}　{p.c.presentation ?? '標準経過'}
+            </p>
+            {p.caseSeed != null && (
+              <button className="outline" onClick={() => retry(p)}>
+                <BookOpen size={17} />
+                この患者で再演習
+              </button>
+            )}
             <h3>登録した診断</h3>
             <p>
               {p.diagnoses.map((d) => d.name + '（' + d.role + '・' + d.certainty + '）').join('、') ||
@@ -328,11 +340,54 @@ export function Review({ s, home }: { s: Sim; home: () => void }) {
             <section className="teaching">
               <h3>振り返りの視点</h3>
               <p>{p.c.review}</p>
+              {tasks.some((t) => t.name === '透析' && t.state === '完了') && (
+                <p>
+                  {p.dialysisStart != null
+                    ? stamp(p.dialysisStart) + 'に担当部署で開始。'
+                    : '条件指示後、担当中に開始確認なし。'}
+                  開始までの待機中に何を再評価しましたか。
+                </p>
+              )}
+              {tasks.some(
+                (t) =>
+                  t.drugId &&
+                  t.state === '完了' &&
+                  !t.detail?.includes('判断のみ記録') &&
+                  !tasks.some(
+                    (q) =>
+                      q.kind === 'ask' && q.name === 'アレルギー' && q.state === '完了' && q.end! <= t.at,
+                  ),
+              ) && (
+                <p>
+                  薬剤依頼時に過敏歴が未確認の記録があります。緊急性を踏まえて、確認できた時点を振り返りましょう。
+                </p>
+              )}
+              {tasks.some((t) => t.drugId && t.detail?.includes('判断のみ記録')) && (
+                <p>用量未収載の処置は判断の記録のみです。実施後の薬効を計算していません。</p>
+              )}
+              {p.c.labs.血糖 < 60 &&
+                tasks.some(
+                  (t) =>
+                    t.drugId === 'glucose' &&
+                    t.state === '完了' &&
+                    !tasks.some(
+                      (test) =>
+                        test.kind === 'test' &&
+                        test.state === '完了' &&
+                        test.values?.血糖 != null &&
+                        test.sample! > t.end!,
+                    ),
+                ) && (
+                  <p>
+                    ブドウ糖の投与後、血糖の再検結果がありません。意識の改善と再発のリスクを分けて考えましょう。
+                  </p>
+                )}
               <p>生活背景　{p.c.social}</p>
               {!p.known['基本診察'] && (
                 <p>基本診察の記録がありません。診察できた時点と優先した対応を確認しましょう。</p>
               )}
             </section>
+            <Trends patient={p} tasks={tasks} />
             <DecisionHistory p={p} tasks={tasks} />
             <h3>診療時の記録</h3>
             {[...p.log].reverse().map((l, i) => (

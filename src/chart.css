@@ -692,3 +692,35 @@
   color: var(--ec-teal);
   border-color: #bfded5;
 }
+.ec-chart .ec-drug {
+  font-size: 13px;
+  padding: 11px;
+  background: #f5f8fa;
+  border: 1px solid var(--ec-line);
+  border-radius: 10px;
+}
+.ec-chart .ec-drug-summary {
+  display: grid;
+  gap: 3px;
+}
+.ec-chart .ec-drug-summary b {
+  font-size: 15px;
+}
+.ec-chart .ec-drug .ec-field {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+.ec-chart .ec-drug a {
+  color: var(--ec-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  min-height: 40px;
+  text-underline-offset: 3px;
+}
+.ec-chart .ec-drug .ec-panel strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
