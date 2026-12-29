@@ -1,0 +1,195 @@
+.iso-er {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  container-type: inline-size;
+  background-color: #e7f2f5;
+  background-image: radial-gradient(#bfd4dd 1px, transparent 1px);
+  background-size: 18px 18px;
+  overflow: hidden;
+}
+.iso-er.iso-hero {
+  background: none;
+  overflow: visible;
+  pointer-events: none;
+}
+.iso-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1490/944;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.iso-frame > svg {
+  display: block;
+  height: 100%;
+  overflow: visible;
+}
+.iso-target {
+  cursor: pointer;
+}
+.iso-target:hover {
+  fill: #1c91c318;
+}
+.iso-er button.iso-pin {
+  appearance: none;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: inherit;
+  line-height: 1.3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  white-space: nowrap;
+  padding: 3px 7px;
+  margin: 0;
+  border: 1px solid #acbfcc;
+  background: #fffffff7;
+  color: #11344f;
+  cursor: pointer;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: clamp(11px, 1.8cqw, 14px);
+  box-shadow: 0 2px 4px #1b425821;
+}
+.iso-pin::after {
+  content: '';
+  position: absolute;
+  inset: -6px -5px;
+}
+.iso-er button.iso-pin:hover,
+.iso-er button.iso-pin[aria-pressed='true'] {
+  background: #155fb8;
+  color: white;
+  border-color: #0e4f98;
+  box-shadow:
+    0 0 0 2px white,
+    0 3px 5px #12384838;
+}
+.iso-pin b {
+  font-size: 11px;
+  min-width: 16px;
+  line-height: 16px;
+  background: #087969;
+  color: white;
+  border-radius: 5px;
+}
+.iso-pin[aria-pressed='true'] b {
+  background: white;
+  color: #175093;
+}
+.iso-pin b.iso-alert {
+  background: #c63b37;
+  color: white;
+}
+.iso-short {
+  display: none;
+}
+.iso-tools {
+  position: absolute;
+  display: flex;
+  gap: 3px;
+  top: 10px;
+  right: 10px;
+  background: white;
+  border-radius: 11px;
+  border: 1px solid #cedee5;
+  padding: 2px;
+  box-shadow: 0 2px 6px #24456512;
+}
+.iso-er .iso-tools button {
+  background: none;
+  cursor: pointer;
+  color: #163e58;
+  border: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  margin: 0;
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.iso-er .iso-tools button:disabled {
+  color: #92a8b9;
+  cursor: default;
+}
+.iso-er .iso-tools button:enabled:hover {
+  background: #e4f0f6;
+}
+@container (max-width:580px) {
+  .iso-er .iso-long {
+    display: none;
+  }
+  .iso-er .iso-short {
+    display: inline;
+  }
+  .iso-er button.iso-pin {
+    padding: 2px 4px;
+    border-radius: 6px;
+    font-size: 11px;
+    gap: 2px;
+  }
+  .iso-er .iso-pin b {
+    position: absolute;
+    bottom: 66%;
+    left: 83%;
+    border-radius: 8px;
+    font-size: 10px;
+    min-width: 14px;
+    line-height: 14px;
+  }
+  .iso-er .iso-tools {
+    top: 5px;
+    right: 5px;
+  }
+  .iso-er .iso-tools button {
+    width: 34px;
+    height: 34px;
+  }
+}
+@container (max-width:380px) {
+  .iso-er button.iso-pin {
+    font-size: 10px;
+    padding: 2px 3px;
+  }
+  .iso-er .iso-tools {
+    flex-direction: column;
+    gap: 0;
+    top: 2px;
+    right: 2px;
+  }
+  .iso-er .iso-tools button {
+    height: 30px;
+    width: 30px;
+  }
+}
+@keyframes isoWalk {
+  to {
+    translate: 0 -4px;
+  }
+}
+@keyframes isoStep {
+  to {
+    translate: 0 -2px;
+  }
+}
+.isowalk {
+  animation: isoWalk 0.25s ease-in-out infinite alternate;
+}
+.isostep {
+  animation: isoStep 0.125s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .isowalk,
+  .isostep {
+    animation: none;
+  }
+}
