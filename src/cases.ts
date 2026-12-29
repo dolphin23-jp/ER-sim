@@ -226,11 +226,12 @@ export function makeCase(caseIndex: number, seed: number, presentation?: number)
   const frame = frames[caseIndex]
   if (!frame) throw new RangeError('未登録の症例番号 ' + caseIndex)
   const c = assemble(frame, seed)
+  c.number = caseIndex + 1
   const chosen =
     presentation ?? (seed % 10 < 5 ? 0 : Math.floor(seed / 10) % layersFor(cases[caseIndex]).length)
   return present(c, chosen, cases[caseIndex])
 }
-export const cases: CaseData[] = frames.map((f) => assemble(f, 0))
+export const cases: CaseData[] = frames.map((f, i) => ({ ...assemble(f, 0), number: i + 1 }))
 
 // 腎臓モードでは腎後性・代謝性の鑑別、腎機能低下を伴う低血糖も経験できる。
 const renalDiagnoses = new Set([

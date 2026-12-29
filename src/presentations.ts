@@ -1,3 +1,4 @@
+import { alternative, variantKey } from './geriatric'
 import type { CaseData } from './model'
 
 /** A new story layer changes the information that can be obtained, drug
@@ -123,7 +124,11 @@ const options: Layer[] = [
     },
   },
 ]
-export const layersFor = (c: CaseData) => options.filter((v) => v.eligible(c))
+export const layersFor = (c: CaseData) => {
+  const list = options.filter((v) => v.eligible(c))
+  if (variantKey(c)) list.push({ ...alternative(c), eligible: () => true })
+  return list
+}
 export function present(c: CaseData, index: number, base: CaseData) {
   const layer = layersFor(base)[index] ?? options[0]
   layer.apply(c)

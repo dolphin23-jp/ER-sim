@@ -26,6 +26,8 @@ export type Vitals = {
   gcs: number
 }
 export type CaseData = {
+  number?: number
+  vulnerability?: import('./geriatric').Vulnerability
   consult?: string[]
   region?: Partial<Record<'CT' | 'MRI' | 'X線' | 'エコー', string[]>>
   problems?: string[]

@@ -1,3 +1,4 @@
+import { extraProblems } from './geriatric'
 import { renalCourse } from './dialysis'
 import Trends from './Trends'
 import { useLayoutEffect, useRef } from 'react'
@@ -67,6 +68,7 @@ const primarySymptoms = [
 const conditions = [
   ...new Set([
     ...cases.flatMap((c) => [c.dx, ...(c.problems ?? [])]),
+    ...Object.values(extraProblems).flat(),
     '心不全',
     '気管支喘息',
     '慢性閉塞性肺疾患',

@@ -1,3 +1,4 @@
+import { interactions, competingSigns } from './interactions'
 import { beginNiv, nivResponse } from './niv'
 import { exposure, fluidResponse, gasPH, rise } from './physiology'
 import { renalOrder, renalCourse } from './dialysis'
@@ -116,7 +117,7 @@ const windows: Record<string, number[]> = {
   鎮痙薬: [20, 90],
   モニター: [],
   バイタル再測定: [],
-  酸素投与: [2, 5],
+  酸素投与: [2, 5, 15, 30, 60, 90],
   NPPV: [2, 5, 10, 20, 30, 60, 90],
   酸素終了: [2],
   気道管理: [2, 10],
@@ -134,6 +135,8 @@ export function schedule(p: Patient, at: number, minutes: number[]) {
   )
 }
 export function afterTreatment(p: Patient, t: Task, at: number) {
+  if (['loxoprofen', 'diclofenac'].includes(t.drugId ?? '') && p.c.vulnerability === 'kidney')
+    schedule(p, at, [180, 360, 540])
   if (t.name === 'NPPV') beginNiv(p, at, t.niv)
   else if (['酸素投与', '酸素終了', '気道管理'].includes(t.name)) {
     delete p.niv
@@ -158,6 +161,7 @@ export function afterTreatment(p: Patient, t: Task, at: number) {
   schedule(p, at, windows[t.name] ?? [])
 }
 interface Response {
+  competing: ReturnType<typeof interactions>
   pattern: Pattern
   age: (name: string) => number
   works: (name: string, start: number, end?: number) => boolean
@@ -340,6 +344,7 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
     progress = -1
   else if (pressor && kind !== 'obstruction') progress = 0
   return {
+    competing: interactions(p, now, tasks, fluids, therapy, removed),
     pattern: kind,
     age,
     works,
@@ -478,17 +483,21 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
     }
   }
   if (r.oxygen) {
-    const flow = Number(p.oxygen.match(/(\d+) L/)?.[1] ?? 0)
+    const { flow, high, fio } = r.competing.air
+    const highFlowEffect = high ? rise(r.age('酸素投与'), 0, 12) : 0
+    if (high) v.rr -= Math.min(Math.max(0, v.rr - 16), (flow / 12) * highFlowEffect)
     const niv = nivResponse(p, now)
     const gain = r.vent
       ? (niv?.gain ?? 6 + 5 * r.ventilation)
-      : /高流量|リザーバー/.test(p.oxygen)
-        ? 8
-        : /マスク/.test(p.oxygen)
-          ? 6
-          : flow
-            ? Math.min(5, flow * 1.4)
-            : 4
+      : high
+        ? Math.min(15, (fio - 21) * 0.27 * (0.55 + flow / 120)) * (0.6 + 0.4 * highFlowEffect)
+        : /リザーバー/.test(p.oxygen)
+          ? 8
+          : /マスク/.test(p.oxygen)
+            ? 6
+            : flow
+              ? Math.min(5, flow * 1.4)
+              : 4
     if (v.spo2 < 98) v.spo2 = Math.min(99, v.spo2 + gain)
     if (r.vent) v.rr -= Math.min(Math.max(v.rr - 17, 0), niv?.unload ?? 1 + 5 * r.ventilation)
     if (niv) {
@@ -536,7 +545,12 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
     v.dbp -= 4 * fx.rateControl
   }
   if (fx.vagolytic) v.hr += fx.vagolytic * (/完全房室ブロック|BRASH/.test(c.dx) ? 2 : 17)
-  if (c.problems?.includes('低血糖症') && kind !== 'hypoglycemia') {
+  if (c.vulnerability === 'sugar') {
+    if (r.glucose) {
+      v.gcs = Math.min(15, v.gcs + 2)
+      t.push('冷汗は改善。初診時の神経・循環所見をもう一度確認してください')
+    } else if (r.minutes >= 20) v.gcs -= 1
+  } else if (c.problems?.includes('低血糖症') && kind !== 'hypoglycemia') {
     if (r.glucose) {
       v.gcs = Math.min(14, v.gcs + 3)
       t.push(
@@ -640,6 +654,7 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
     v.temp = Math.max(Math.min(v.temp, 37), v.temp - 0.55 * r.antibiotic)
     v.hr -= Math.min(8 * r.antibiotic, Math.max(v.hr - 80, 0))
   }
+  competingSigns(v, t, r.competing)
   v.sbp = clamp(44, Math.round(v.sbp), 260)
   v.dbp = clamp(21, Math.round(v.dbp), v.sbp - 10)
   v.hr = clamp(19, Math.round(v.hr), 220)
@@ -677,6 +692,8 @@ export function sampleLabs(p: Patient, now: number, tasks: Task[], keys: string[
   if ((kind === 'infection' || p.c.problems?.includes('市中肺炎')) && b.WBC > 10000)
     values.WBC = Math.round((b.WBC * (1 + 0.025 * k - 0.08 * responseToAbx)) / 100) * 100
   if (kind === 'hemorrhage') values.Hb = Math.max(3, b.Hb - 0.55 * k - Math.min(0.85, isotonic / 1300))
+  if (p.c.vulnerability === 'anemia' && kind !== 'hemorrhage')
+    values.Hb *= 1 - Math.min(0.12, Math.max(0, isotonic - r.removed) / 10500)
   if ((shock || r.deficit) && b.Cr < 7) {
     values.Cr += 0.12 * k * rise(r.minutes, 25, 110)
     if (kind !== 'obstruction' && !/尿細管壊死|尿細管障害|腎炎|間質性/.test(d)) {
@@ -735,11 +752,19 @@ export function sampleLabs(p: Patient, now: number, tasks: Task[], keys: string[
     values['pCO₂'] += 14 * relaxed
     values['HCO₃⁻'] += 2.3 * relaxed
   }
-  const hypercapnia = co2 > 50 && ['bronchospasm', 'pulmonary', 'congestion'].includes(kind)
+  const hypercapnia =
+    co2 > 50 && (p.c.vulnerability === 'lung' || ['bronchospasm', 'pulmonary', 'congestion'].includes(kind))
   if (hypercapnia)
     values['pCO₂'] += k * 3 - Math.min(22, co2 - 46) * Math.min(1, 0.78 * r.ventilation + 0.21 * unloading)
   if (kind === 'bronchospasm' && co2 < 39) values['pCO₂'] += Math.min(4, 39 - co2) * unloading
-  values['pCO₂'] += fx.sedation * 4
+  values['pCO₂'] += fx.sedation * 4 + r.competing.co2
+  values.Mg -= 0.22 * r.competing.depletion
+  values.K = Math.max(
+    1.4,
+    values.K - 0.19 * r.competing.depletion - 0.38 * r.competing.shift + 0.38 * r.competing.renal,
+  )
+  values.Cr += 0.65 * r.competing.renal
+  values.BUN += 8 * r.competing.renal
   values['HCO₃⁻'] += Math.max(0, 23 - hco3) * clearance * 0.74 - Math.min(3, Math.max(0, saline - 350) / 550)
   if (shock) values['HCO₃⁻'] += 0.7 * (b.乳酸 - values.乳酸)
   values['HCO₃⁻'] = Math.max(3, values['HCO₃⁻'])

@@ -1,10 +1,16 @@
+import { alternative, variantKey, extraProblems } from './geriatric'
 import { useState, useLayoutEffect, useRef } from 'react'
 import { Search, Eye, EyeOff, Shuffle, Check } from 'lucide-react'
 import { topics, priorCaseCount } from './topics'
 import { cases } from './cases'
 import { layersFor } from './presentations'
 import type { Config } from './model'
-const records = cases.map((c, id) => ({ c, id, layers: layersFor(c) }))
+const records = cases.map((c, id) => ({
+  c,
+  id,
+  layers: layersFor(c),
+  alt: variantKey(c) ? alternative(c) : undefined,
+}))
 export const variantCount = records.reduce((n, r) => n + r.layers.length, 0)
 const simplify = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s/g, '')
 export function Library({ config, patch }: { config: Config; patch: (row: Partial<Config>) => void }) {
@@ -16,17 +22,23 @@ export function Library({ config, patch }: { config: Config; patch: (row: Partia
     const topic = topics.find((t) => t.name === theme)
     const text = simplify(query)
     return records.filter(
-      ({ c, id }) =>
-        (theme === 'new'
-          ? id >= priorCaseCount
-          : theme === 'v4'
-            ? id >= 556 && id < 724
-            : theme === 'v3'
-              ? id >= 310 && id < 556
-              : !topic || topic.ids.includes(id + 1)) &&
+      ({ c, id, alt }) =>
+        (theme === 'complex'
+          ? !!alt
+          : theme === 'new'
+            ? id >= priorCaseCount
+            : theme === 'v4'
+              ? id >= 556 && id < 724
+              : theme === 'v3'
+                ? id >= 310 && id < 556
+                : !topic || topic.ids.includes(id + 1)) &&
         (route === '全経路' || c.route === route) &&
         simplify(
-          String(id + 1).padStart(3, '0') + c.chief + (answers ? c.dx + (c.problems ?? []).join(' ') : ''),
+          String(id + 1).padStart(3, '0') +
+            (theme === 'complex' && alt
+              ? alt.chief + (answers ? extraProblems[alt.key].join(' ') : '')
+              : c.chief) +
+            (answers ? c.dx + (c.problems ?? []).join(' ') : ''),
         ).includes(text),
     )
   }
@@ -46,11 +58,17 @@ export function Library({ config, patch }: { config: Config; patch: (row: Partia
     if (top < el.scrollTop || bottom > el.scrollTop + el.clientHeight)
       el.scrollTop = Math.max(0, top - (el.clientHeight - chosen.offsetHeight) / 2)
   }, [item, query, route, answers, focus])
-  const choose = (i: number) => patch({ caseIndex: i, presentation: 0, caseSeed: 0 })
+  const choose = (i: number, theme = focus) =>
+    patch({
+      caseIndex: i,
+      presentation: theme === 'complex' && records[i] ? records[i].layers.length - 1 : 0,
+      caseSeed: 0,
+    })
   function refresh(text: string, source: string, reveal: boolean, theme = focus) {
     const next = filtered(text, source, reveal, theme)
     selectTopic(theme)
-    if (!next.some((r) => r.id === item?.id)) choose(next[0]?.id ?? -1)
+    const selected = next.find((r) => r.id === item?.id)
+    if (!selected || theme !== focus) choose(selected?.id ?? next[0]?.id ?? -1, theme)
     search(text)
     filter(source)
     show(reveal)
@@ -86,6 +104,7 @@ export function Library({ config, patch }: { config: Config; patch: (row: Partia
           onChange={(e) => refresh('', '全経路', answers, e.target.value)}
         >
           <option value="">すべての症例</option>
+          <option value="complex">高齢者の複合経過（{records.filter((r) => r.alt).length}例）</option>
           <option value="new">
             新着症例（{priorCaseCount + 1}〜{cases.length}）
           </option>
@@ -124,14 +143,14 @@ export function Library({ config, patch }: { config: Config; patch: (row: Partia
             </button>
           </p>
         )}
-        {matches.map(({ c, id }) => (
+        {matches.map(({ c, id, alt }) => (
           <button key={id} aria-pressed={item.id === id} onClick={() => choose(id)}>
             <small>{String(id + 1).padStart(3, '0')}</small>
             <span>
-              {answers ? c.dx : c.chief}
+              {answers ? c.dx : focus === 'complex' && alt ? alt.chief : c.chief}
               <small>
                 {c.age}歳 {c.sex}性　{c.route}
-                {answers ? '　' + c.chief : ''}
+                {answers ? '　' + (focus === 'complex' && alt ? alt.chief : c.chief) : ''}
               </small>
             </span>
             {item.id === id && <Check size={16} />}
@@ -142,7 +161,8 @@ export function Library({ config, patch }: { config: Config; patch: (row: Partia
         <>
           <div className="spread">
             <b>
-              {String(item.id + 1).padStart(3, '0')}　{item.c.chief}
+              {String(item.id + 1).padStart(3, '0')}　
+              {item.alt && config.presentation === item.layers.length - 1 ? item.alt.chief : item.c.chief}
             </b>
             <small>{matches.length}例該当</small>
           </div>

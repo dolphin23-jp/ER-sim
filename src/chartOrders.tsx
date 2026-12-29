@@ -129,15 +129,92 @@ const detailRows: Record<string, Choice[]> = {
     ],
     ['ivWatch', '確認項目', ['尿量・出納', '体重・浮腫', '血圧・脈拍', '呼吸状態', '電解質']],
   ],
-  酸素投与: [
-    ['device', 'デバイス', ['鼻カニュラ', 'マスク', 'リザーバーマスク', '高流量システム']],
-    ['flow', '流量', ['1', '2', '3', '4', '5', '6', '8', '10', '12', '15'].map((n) => n + ' L/分')],
-  ],
   固定: [['splint', '対象部位', ['上肢', '下肢', '体幹', '頸部']]],
   モニター: [['monitor', '監視', ['心電図・SpO₂', 'SpO₂', '心電図']]],
   培養: [['specimen', '検体', ['血液', '尿', '喀痰', '創部']]],
 }
+const oxygenPlans: Record<string, string[]> = {
+  鼻カニュラ: ['1', '2', '3', '4', '5', '6'],
+  マスク: ['5', '6', '8', '10'],
+  リザーバーマスク: ['10', '12', '15'],
+  高流量システム: ['20', '25', '30', '35', '40', '45', '50', '55', '60'],
+}
+const quick: Record<string, Record<string, Record<string, string>>> = {
+  輸液: {
+    '生食 250 mL・1時間': {
+      ivType: ivFluids[0],
+      ivVolume: '250 mL',
+      ivSpeed: '250 mL/h',
+      ivWatch: '血圧・脈拍',
+    },
+    '酢酸リンゲル 500 mL・1時間': {
+      ivType: ivFluids[1],
+      ivVolume: '500 mL',
+      ivSpeed: '500 mL/h',
+      ivWatch: '呼吸状態',
+    },
+    '乳酸リンゲル 500 mL・5時間': {
+      ivType: ivFluids[2],
+      ivVolume: '500 mL',
+      ivSpeed: '100 mL/h',
+      ivWatch: '尿量・出納',
+    },
+  },
+  酸素投与: {
+    '鼻カニュラ 2 L/分': { device: '鼻カニュラ', flow: '2 L/分' },
+    'マスク 6 L/分': { device: 'マスク', flow: '6 L/分' },
+    'リザーバーマスク 12 L/分': { device: 'リザーバーマスク', flow: '12 L/分' },
+    'HFNC 30 L/分・40%': { device: '高流量システム', flow: '30 L/分', highO2: '40%' },
+    'HFNC 50 L/分・60%': { device: '高流量システム', flow: '50 L/分', highO2: '60%' },
+  },
+}
+const standardHD = {
+  where: '透析室',
+  filter: '施設の指定膜',
+  area: '1.5 m²',
+  duration: '4時間',
+  blood: '200 mL/min',
+  uf: '除水なし',
+  rate: '一定',
+  anticoag: '専門科と調整',
+  watch: '全項目',
+  after: '全項目',
+}
+quick.透析 = {
+  'HD・溶質除去': {
+    ...standardHD,
+    mode: 'HD',
+    purpose: '電解質異常',
+    solution: hdFluids[0],
+    dialysate: '500 mL/min',
+  },
+  'ECUM・除水のみ': { ...standardHD, mode: 'ECUM', purpose: '体液過剰', uf: '1000 mL' },
+  'CHD・持続透析': {
+    ...standardHD,
+    mode: 'CHD',
+    purpose: '電解質異常',
+    where: 'ICU',
+    solution: continuousFluid,
+    blood: '100 mL/min',
+    duration: '24時間',
+    dialysate: '1000 mL/h',
+  },
+}
 function configure(ctx: ChartView, n: string): Choice[] {
+  if (n === '酸素投与') {
+    const device = ctx.patient.draft.device
+    const rows: Choice[] = [
+      ['device', 'デバイス', Object.keys(oxygenPlans)],
+      ['flow', '流量', (oxygenPlans[device] ?? []).map((x) => x + ' L/分')],
+    ]
+    if (device === '高流量システム')
+      rows.push([
+        'highO2',
+        'FiO₂',
+        ['21', '25', '30', '35', '40', '45', '50', '60', '70', '80', '90', '100'].map((x) => x + '%'),
+      ])
+    return rows
+  }
   if (n === '透析') return dialysisRows(ctx.patient.draft.mode)
   if (imaging.includes(n))
     return [
@@ -244,6 +321,8 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
       if (missing.length)
         return ['透析条件 ・ ' + missing.map(([, l]) => l).join('、') + 'を選択してください。']
     }
+    if (n === '酸素投与' && fields(n).some(([k]) => !filled[k]))
+      return ['酸素の簡易設定を選ぶか、デバイスと流量、高流量時はFiO₂を設定してください。']
     if (n === '輸液' && (!filled.ivType || !filled.ivVolume || !filled.ivSpeed))
       return ['詳細設定から輸液製剤・量・速度を選択してください。']
     if (medicines.includes(n) && medication(n).invalid) return [n + ' ・ ' + medication(n).invalid]
@@ -480,54 +559,48 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
                     }
                   >
                     {n === '透析' && <DialysisSummary ctx={ctx} />}
-                    {n === '輸液' && (
-                      <div className="ec-wrap">
-                        <button
-                          disabled={locked}
-                          onClick={() =>
-                            patch({
-                              ivType: ivFluids[0],
-                              ivVolume: '250 mL',
-                              ivSpeed: '250 mL/h',
-                              ivWatch: '血圧・脈拍',
-                            })
-                          }
-                        >
-                          生食 250 mL・1時間
-                        </button>
-                        <button
-                          disabled={locked}
-                          onClick={() =>
-                            patch({
-                              ivType: ivFluids[2],
-                              ivVolume: '500 mL',
-                              ivSpeed: '100 mL/h',
-                              ivWatch: '尿量・出納',
-                            })
-                          }
-                        >
-                          乳酸リンゲル 500 mL・5時間
-                        </button>
-                      </div>
+                    {quick[n] ? (
+                      <>
+                        <b>簡易設定</b>
+                        <div className="ec-wrap">
+                          {Object.entries(quick[n]).map(([label, values]) => (
+                            <button
+                              key={label}
+                              disabled={locked}
+                              aria-pressed={Object.entries(values).every(([k, v]) => filled[k] === v)}
+                              onClick={() => patch(values)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        {n === '透析' && (
+                          <>
+                            <small>
+                              アクセスは患者ごとに確認します。除水量・抗凝固・実施場所も確認してください。
+                            </small>
+                            <Fields
+                              rows={fields(n).filter(([k]) => k === 'access')}
+                              form={filled}
+                              patch={patch}
+                            />
+                          </>
+                        )}
+                        {orderDetails(n) && <div className="ec-panel">{orderDetails(n)}</div>}
+                        <Fold title={n + 'の詳細設定'}>
+                          <Fields
+                            rows={fields(n).filter(([k]) => k !== 'access')}
+                            form={filled}
+                            patch={patch}
+                          />
+                        </Fold>
+                        <small>
+                          演習用の固定例です。患者の状態に合わせて変更し、開始後は再評価してください。
+                        </small>
+                      </>
+                    ) : (
+                      <Fields rows={fields(n)} form={filled} patch={patch} />
                     )}
-                    {n === '酸素投与' && (
-                      <div className="ec-wrap">
-                        {[
-                          ['鼻カニュラ', '2'],
-                          ['マスク', '6'],
-                          ['リザーバーマスク', '12'],
-                        ].map(([device, num]) => (
-                          <button
-                            disabled={locked}
-                            key={device}
-                            onClick={() => patch({ device, flow: num + ' L/分' })}
-                          >
-                            {device} {num} L/分
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <Fields rows={fields(n)} form={filled} patch={patch} />
                     {n === '輸液' && <ProductReferences items={[filled.ivType]} />}
                     {n === '透析' && <ProductReferences items={fields(n).map(([id]) => filled[id])} />}
                   </Fold>
@@ -570,7 +643,11 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
               {p.id} ・ {p.c.age}歳 {p.c.sex}性
             </b>
             <p>{draft.join('、') || '依頼する項目を選択してください。'}</p>
-            {draft.includes('NPPV') && <p>{orderDetails('NPPV')}</p>}
+            {draft
+              .filter((n) => quick[n] || n === 'NPPV')
+              .map((n) => (
+                <p key={n}>{orderDetails(n)}</p>
+              ))}
             {draft
               .filter((n) => medicines.includes(n))
               .map((n) => {
