@@ -1,3 +1,4 @@
+import { complex, existingProblems } from './complex'
 import { visitsRenal, renalVisits } from './visitsRenal'
 import { visitsTorso } from './visitsTorso'
 import { visitsGeneral } from './visitsGeneral'
@@ -38,6 +39,7 @@ const frames: Frame[] = [
   ...visitsRenal,
   ...visitsTorso,
   ...visitsGeneral,
+  ...complex,
 ]
 const backgrounds = [
   '同居家族が車で迎えに来られる。日常生活は自立している。',
@@ -70,6 +72,7 @@ const neutralExam: Record<string, string> = {
   神経診察: '四肢の運動に明らかな左右差なし。',
   咽頭診察: '口腔内に明らかな腫脹なし。',
   四肢診察: '明らかな変形や皮膚色の左右差なし。',
+  両上肢血圧: '明らかな収縮期血圧の左右差なし。',
   心肺診察: '呼吸音に明らかな左右差なし。',
   腹部診察: '腹部は平坦・軟。強い局所の圧痛なし。',
   皮膚診察: '体幹に広範な皮疹なし。',
@@ -183,6 +186,7 @@ function assemble(frame: Frame, seed: number): CaseData {
   const story = frame.dx === '急性腎盂腎炎' && seed ? '発熱と右側腹部の痛みで救急要請。' : frame.story
   return {
     dx: frame.dx,
+    problems: frame.problems ?? existingProblems[frame.dx],
     consult: frame.consult,
     region: frame.region,
     chief: frame.chief,
@@ -232,6 +236,7 @@ export const cases: CaseData[] = frames.map((f) => assemble(f, 0))
 const renalDiagnoses = new Set([
   ...renal.map((frame) => frame.dx),
   ...renalVisits,
+  ...complex.filter((f) => f.consult?.includes('腎臓内科')).map((f) => f.dx),
   'リチウム中毒疑い',
   '長時間臥床による圧迫性筋障害',
   '急性腎盂腎炎',

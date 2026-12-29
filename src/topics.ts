@@ -2,8 +2,8 @@ import { topicsGeneral } from './visitsGeneral'
 import { topicsTorso, visitsTorso } from './visitsTorso'
 import { visitsRenal } from './visitsRenal'
 
-export const priorCaseCount = 556
-const torsoStart = priorCaseCount + visitsRenal.length
+export const priorCaseCount = 724
+const torsoStart = 556 + visitsRenal.length
 const newThemes = (entries: typeof topicsGeneral, start: number) =>
   entries.map(({ name, question, ids }) => group(name, question, ...ids.map((n) => n + start)))
 
@@ -14,6 +14,54 @@ function group(name: string, question: string, ...ids: number[]) {
   return { name, question, ids }
 }
 export const topics = [
+  group(
+    'いつもと違う・倦怠感',
+    '突然の変化か、普段と何が違うか。痛みがなくても見逃せない所見をどう探したか。',
+    725,
+    726,
+    727,
+    728,
+    732,
+    734,
+    735,
+    736,
+    19,
+    28,
+    113,
+  ),
+  group(
+    '意識・言葉の変化',
+    '覚醒後に残る異常を再診察し、並行して調べる問題を挙げたか。',
+    729,
+    730,
+    732,
+    736,
+    28,
+    56,
+    559,
+  ),
+  group(
+    '高齢者の複数プロブレム',
+    '一つの介入で説明できない症状や数値が残っていないか。',
+    ...range(729, 736),
+    336,
+    443,
+    559,
+    596,
+  ),
+  group(
+    '呼吸補助と再評価',
+    '酸素化、換気、血圧のうちどの指標が改善し、何が残ったか。',
+    150,
+    46,
+    52,
+    442,
+    596,
+    731,
+    732,
+    733,
+    734,
+  ),
   group(
     '冷汗・血糖の変動',
     '発作時の血糖をどの方法で確かめ、食事・服薬・機器の情報から再発や悪化をどう予測したか。',

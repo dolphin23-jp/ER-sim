@@ -185,7 +185,7 @@ export default function Setup({ replay, last, start, resume, help, warning }: Pr
               <Settings2 size={21} />
               当直の設定
             </h2>
-            <span className="pilot">学習用 v0.4</span>
+            <span className="pilot">学習用 v0.5</span>
           </div>
           {last && (
             <button className="resume" onClick={resume}>

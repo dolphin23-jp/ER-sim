@@ -1,3 +1,5 @@
+import { SupportPanel } from './SupportPanel'
+import { describeNiv, nivDraft } from './niv'
 import { DrugSearch } from './DrugSearch'
 import { drugName } from './drugs'
 import { ivFluids, hdFluids, continuousFluid, anticoagulants, ProductReferences } from './chartDrugs'
@@ -217,6 +219,7 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
       if (filled[key] && !opts.includes(filled[key])) filled[key] = ''
     }
   const orderDetails = (n: string) => {
+    if (n === 'NPPV') return describeNiv(nivDraft(form))
     const detail = fieldsToRecord(fields(n), filled)
     if (medicines.includes(n) && !medication(n).drug?.doses.length) return medication(n).detail
     if (medicines.includes(n))
@@ -228,6 +231,10 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
     return detailOf(detail)
   }
   const firstIssue = draft.flatMap((n) => {
+    if (draft.filter((x) => ['NPPV', '酸素投与', '酸素終了', '気道管理'].includes(x)).length > 1)
+      return ['呼吸補助の指示は一種類ずつ確定してください。']
+    if (n === 'NPPV' && active.some((t) => t.name === n))
+      return ['先のNPPV指示が完了してから再設定してください。']
     if (n === '透析') {
       if (p.renalSession || active.some((t) => t.name === '透析'))
         return ['この演習では1患者につき血液浄化1回までです。経過で進行を確認してください。']
@@ -246,6 +253,7 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
     if (firstIssue || !draft.length || locked) return
     const items: Request[] = draft.map((name) => ({
       name,
+      ...(name === 'NPPV' ? { niv: nivDraft(form) } : {}),
       detail: orderDetails(name) || undefined,
       drugId: medicines.includes(name) ? medication(name).drug?.id : undefined,
       urgent,
@@ -356,6 +364,7 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
             >
               <Infusion ctx={ctx} />
               {options(bedside)}
+              {draft.includes('NPPV') && <SupportPanel ctx={ctx} />}
               {draft.includes('尿量測定') && (
                 <p className="ec-note">
                   時間尿量を設定した症例で測定を開始します。導尿は別の指示です。測定記録は経過から確認できます。
@@ -471,6 +480,53 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
                     }
                   >
                     {n === '透析' && <DialysisSummary ctx={ctx} />}
+                    {n === '輸液' && (
+                      <div className="ec-wrap">
+                        <button
+                          disabled={locked}
+                          onClick={() =>
+                            patch({
+                              ivType: ivFluids[0],
+                              ivVolume: '250 mL',
+                              ivSpeed: '250 mL/h',
+                              ivWatch: '血圧・脈拍',
+                            })
+                          }
+                        >
+                          生食 250 mL・1時間
+                        </button>
+                        <button
+                          disabled={locked}
+                          onClick={() =>
+                            patch({
+                              ivType: ivFluids[2],
+                              ivVolume: '500 mL',
+                              ivSpeed: '100 mL/h',
+                              ivWatch: '尿量・出納',
+                            })
+                          }
+                        >
+                          乳酸リンゲル 500 mL・5時間
+                        </button>
+                      </div>
+                    )}
+                    {n === '酸素投与' && (
+                      <div className="ec-wrap">
+                        {[
+                          ['鼻カニュラ', '2'],
+                          ['マスク', '6'],
+                          ['リザーバーマスク', '12'],
+                        ].map(([device, num]) => (
+                          <button
+                            disabled={locked}
+                            key={device}
+                            onClick={() => patch({ device, flow: num + ' L/分' })}
+                          >
+                            {device} {num} L/分
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <Fields rows={fields(n)} form={filled} patch={patch} />
                     {n === '輸液' && <ProductReferences items={[filled.ivType]} />}
                     {n === '透析' && <ProductReferences items={fields(n).map(([id]) => filled[id])} />}
@@ -514,6 +570,7 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
               {p.id} ・ {p.c.age}歳 {p.c.sex}性
             </b>
             <p>{draft.join('、') || '依頼する項目を選択してください。'}</p>
+            {draft.includes('NPPV') && <p>{orderDetails('NPPV')}</p>}
             {draft
               .filter((n) => medicines.includes(n))
               .map((n) => {

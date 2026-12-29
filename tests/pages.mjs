@@ -30,6 +30,8 @@ try {
   await tap('症例集')
   const focus = p.getByLabel('鑑別テーマ', { exact: true })
   await focus.selectOption('new')
+  assert.equal(await p.locator('.library .librows button').count(), 12)
+  await focus.selectOption('v4')
   const visible = p.locator('.library .librows button')
   assert.equal(await visible.count(), 168)
   assert.match(await visible.first().innerText(), /^557/)

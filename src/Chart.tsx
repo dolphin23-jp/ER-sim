@@ -66,7 +66,7 @@ const primarySymptoms = [
 ]
 const conditions = [
   ...new Set([
-    ...cases.map((c) => c.dx),
+    ...cases.flatMap((c) => [c.dx, ...(c.problems ?? [])]),
     '心不全',
     '気管支喘息',
     '慢性閉塞性肺疾患',

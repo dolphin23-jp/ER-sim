@@ -28,6 +28,7 @@ export type Vitals = {
 export type CaseData = {
   consult?: string[]
   region?: Partial<Record<'CT' | 'MRI' | 'X線' | 'エコー', string[]>>
+  problems?: string[]
   dx: string
   chief: string
   age: number
@@ -62,6 +63,7 @@ export type Kind = 'ask' | 'exam' | 'test' | 'treat' | 'consult' | 'move' | 'tra
 export type Request = {
   kind: Kind
   name: string
+  niv?: import('./niv').NIV
   drugId?: string
   detail?: string
   urgent?: boolean
@@ -114,6 +116,7 @@ export type Patient = {
   v: Vitals
   readings: Reading[]
   oxygen: string
+  niv?: import('./niv').Support
   monitor: boolean
   course: number
   responses?: number[]

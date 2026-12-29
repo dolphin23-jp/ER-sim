@@ -1,3 +1,4 @@
+import { beginNiv, nivResponse } from './niv'
 import { exposure, fluidResponse, gasPH, rise } from './physiology'
 import { renalOrder, renalCourse } from './dialysis'
 import type { CaseData, Patient, Task, Vitals } from './model'
@@ -28,6 +29,10 @@ type Pattern =
   | 'other'
 export function pattern(c: CaseData): Pattern {
   const d = c.dx
+  if (c.problems?.includes('急性心不全')) return 'congestion'
+  if (c.problems?.includes('脳梗塞')) return 'neuro'
+  if (c.problems?.includes('急性腎盂腎炎')) return 'infection'
+  if (c.problems?.includes('脱水症') && c.labs.K < 3.5) return 'volume'
   if (/体液過剰と高K血症/.test(d)) return 'congestion'
   if (/劇症1型糖尿病/.test(d)) return 'hyperglycemia'
   if (/リチウム中毒|高アンモニア血症|不均衡症候群/.test(d)) return 'neuro'
@@ -129,8 +134,11 @@ export function schedule(p: Patient, at: number, minutes: number[]) {
   )
 }
 export function afterTreatment(p: Patient, t: Task, at: number) {
-  if (t.name === '酸素終了') p.oxygen = '室内気'
-  else if (['酸素投与', '気道管理', 'NPPV'].includes(t.name)) p.oxygen = t.detail || t.name
+  if (t.name === 'NPPV') beginNiv(p, at, t.niv)
+  else if (['酸素投与', '酸素終了', '気道管理'].includes(t.name)) {
+    delete p.niv
+    p.oxygen = t.name === '酸素終了' ? '室内気' : t.detail || t.name
+  }
   if (t.name === '透析') {
     // The clinician orders the conditions. The receiving team takes time to set up.
     if (!p.c.effects.includes('透析') || p.dialysisAt || p.dialysisStart) return
@@ -253,9 +261,10 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
   const replaceK = c.labs.K < 3.5 && therapy.potassiumSupplement >= 0.4
   const diuresis = therapy.diuretic > 0.08
   const supportAge = Math.min(age('酸素投与'), age('NPPV'), age('気道管理'))
-  const oxygen = p.oxygen !== '室内気' && supportAge >= 2
+  const niv = nivResponse(p, now)
+  const oxygen = !!niv || (p.oxygen !== '室内気' && supportAge >= 2)
   const vent = oxygen && /NPPV|気道管理/.test(p.oxygen)
-  const ventilation = vent ? rise(supportAge, 1, 45) : 0
+  const ventilation = niv?.ventilation ?? (vent ? rise(supportAge, 1, 45) : 0)
   const inhaler = therapy.bronchodilation > 0 && kind === 'bronchospasm'
   const pressor = therapy.pressor > 0 && c.effects.includes('昇圧薬')
   const abx = meds.get('抗菌薬')
@@ -282,7 +291,7 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
   const adequateAbx =
     suitableAntibiotic &&
     !/つつが虫病|ウイルス性/.test(c.dx) &&
-    kind === 'infection' &&
+    (kind === 'infection' || !!c.problems?.includes('市中肺炎')) &&
     c.effects.includes('抗菌薬') &&
     works('抗菌薬', 30, 480) &&
     !(c.severity <= 2 && /経口|amoxicillin/.test((abx?.detail ?? '') + (abx?.drugId ?? '')))
@@ -307,14 +316,19 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
   else if (kind === 'bronchospasm' && inhaler) progress = -1
   else if (kind === 'heat' && works('体表冷却', 10)) progress = replaced ? -1 : 0
   else if (kind === 'cold' && works('保温', 20)) progress = -1
-  else if (adequateAbx && (c.severity >= 3 || replaced || pressor)) progress = antibiotic >= 0.3 ? -1 : 0
+  else if (kind === 'infection' && adequateAbx && (c.severity >= 3 || replaced || pressor))
+    progress = antibiotic >= 0.3 ? -1 : 0
   else if (kind === 'volume' && replaced && /脱水|腎前性|急性腎障害|胃腸炎|循環血|嘔吐/.test(c.dx))
     progress = -1
   else if (replaced && minutes < (c.decline ?? 0) * 2 && kind !== 'hyperglycemia') progress = 0
   else if (
     vent &&
     ['pulmonary', 'bronchospasm', 'congestion'].includes(kind) &&
-    Math.min(age('NPPV'), age('気道管理')) < 45
+    (!niv ||
+      (!/緊張性気胸|気道閉塞/.test(c.dx) &&
+        c.vitals.gcs >= 11 &&
+        (c.labs['pCO₂'] > 50 ? niv.ventilation >= 0.12 : niv.gain >= 4))) &&
+    (p.niv ? (now - p.niv.started) / 60 : Math.min(age('NPPV'), age('気道管理'))) < 45
   )
     progress = 0
   else if (kind === 'pulmonary' && works('気道管理', 2) && c.effects.includes('気道管理')) progress = 0
@@ -465,8 +479,9 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
   }
   if (r.oxygen) {
     const flow = Number(p.oxygen.match(/(\d+) L/)?.[1] ?? 0)
+    const niv = nivResponse(p, now)
     const gain = r.vent
-      ? 6 + 5 * r.ventilation
+      ? (niv?.gain ?? 6 + 5 * r.ventilation)
       : /高流量|リザーバー/.test(p.oxygen)
         ? 8
         : /マスク/.test(p.oxygen)
@@ -475,7 +490,15 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
             ? Math.min(5, flow * 1.4)
             : 4
     if (v.spo2 < 98) v.spo2 = Math.min(99, v.spo2 + gain)
-    if (r.vent) v.rr -= Math.min(Math.max(v.rr - 17, 0), 1 + 5 * r.ventilation)
+    if (r.vent) v.rr -= Math.min(Math.max(v.rr - 17, 0), niv?.unload ?? 1 + 5 * r.ventilation)
+    if (niv) {
+      if (p.niv && p.niv.settings.rate > b.rr && r.ventilation > 0.25)
+        v.rr = Math.max(v.rr, p.niv.settings.rate)
+      v.sbp -= niv.drop
+      v.dbp -= niv.drop * 0.5
+      if (v.sbp < 90) t.push('陽圧補助中に血圧低下がみられます')
+      if (b.gcs < 11) t.push('マスクの密着不良。気道保護と呼吸管理方針の再評価が必要です')
+    }
   }
   if (r.inhaler || (kind === 'bronchospasm' && fx.steroid)) {
     const effect = Math.min(1, fx.bronchodilation + fx.steroid * 0.45)
@@ -513,6 +536,32 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
     v.dbp -= 4 * fx.rateControl
   }
   if (fx.vagolytic) v.hr += fx.vagolytic * (/完全房室ブロック|BRASH/.test(c.dx) ? 2 : 17)
+  if (c.problems?.includes('低血糖症') && kind !== 'hypoglycemia') {
+    if (r.glucose) {
+      v.gcs = Math.min(14, v.gcs + 3)
+      t.push(
+        kind === 'neuro'
+          ? '呼びかけへの反応は改善。言葉の出にくさと右上肢の脱力が残ります'
+          : '開眼し会話が可能。四肢冷感は残っています',
+      )
+    } else if (!r.rebound && r.minutes > 15) v.gcs -= 1
+  }
+  if (c.problems?.includes('市中肺炎') && r.minutes >= 30) {
+    const burden = rise(r.minutes, 30, 210) * (1 - r.antibiotic)
+    v.rr += 4 * burden
+    v.spo2 -= 4 * burden
+    v.hr += 10 * burden
+    if (burden > 0.35) t.push('局所の粗いラ音と痰が持続しています')
+    if (r.ventilation > 0.4 && c.labs['pCO₂'] > 55) v.gcs = Math.min(15, v.gcs + 1)
+  }
+  if (c.problems?.includes('上部消化管出血')) {
+    const loss = rise(r.minutes, 0, 145)
+    v.sbp -= 34 * loss
+    v.hr += 20 * loss
+    if (loss > 0.35) t.push('黒色便が再度あり、顔色が悪くなっています')
+  }
+  if (c.problems?.includes('低カリウム血症') && r.replaced && !r.replaceK)
+    t.push('立ちくらみは軽減しましたが脚の力が戻りません')
   if (r.glucose && kind === 'hypoglycemia') {
     v.gcs = Math.max(v.gcs, Math.min(15, b.gcs + (r.glucoseAge >= 15 ? 6 : 3)))
     v.hr -= Math.min(14, Math.max(0, v.hr - 90))
@@ -523,7 +572,13 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
     v.gcs = Math.min(v.gcs, 12)
     t.push('いったん落ち着いた冷汗が再び出ています')
   }
-  if (kind === 'potassium' && c.labs.K >= 5.5 && r.soluteTime >= 30 && v.hr < 55) v.hr += 9
+  if (
+    (kind === 'potassium' || c.problems?.includes('高カリウム血症')) &&
+    c.labs.K >= 5.5 &&
+    r.soluteTime >= 30 &&
+    v.hr < 55
+  )
+    v.hr += 9
   const hyperthermia = kind === 'heat' || /セロトニン症候群|悪性症候群/.test(c.dx)
   if (hyperthermia && r.works('体表冷却', 10))
     v.temp = Math.max(37.5, b.temp - Math.min(2.8, r.age('体表冷却') * 0.08))
@@ -581,7 +636,7 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
   if (r.works('止血', 5) && /鼻出血|切創|穿刺部止血|シャント瘤の皮膚破綻/.test(c.dx))
     t.push('外からの出血は止まっています')
   if (r.works('固定', 10) && c.effects.includes('固定')) t.push('固定後、動かした際の痛みが減りました')
-  if (r.antibiotic && (c.severity >= 3 || r.replaced || r.pressor)) {
+  if (r.antibiotic && (c.problems?.includes('市中肺炎') || c.severity >= 3 || r.replaced || r.pressor)) {
     v.temp = Math.max(Math.min(v.temp, 37), v.temp - 0.55 * r.antibiotic)
     v.hr -= Math.min(8 * r.antibiotic, Math.max(v.hr - 80, 0))
   }
@@ -612,12 +667,14 @@ export function sampleLabs(p: Patient, now: number, tasks: Task[], keys: string[
   const renalLag = r.deficit ? Math.min(1, earlier / 600) * rise(r.minutes, 60, 270) : 0
   const clearance = Math.min(1, r.soluteTime / 170)
   const redistribution = 1 - r.redistribution
-  const responseToAbx = p.c.severity >= 3 || r.replaced || r.pressor ? r.antibiotic : 0
+  const responseToAbx =
+    p.c.problems?.includes('市中肺炎') || p.c.severity >= 3 || r.replaced || r.pressor ? r.antibiotic : 0
   if (shock) {
     const perfusion = 0.46 * restored + 0.27 * responseToAbx
     values.乳酸 = Math.max(0.6, b.乳酸 + k * 0.7 - perfusion * Math.max(0, b.乳酸 - 1))
   }
-  if (kind === 'infection' && b.WBC > 10000)
+  if (p.c.problems?.includes('上部消化管出血')) values.Hb -= 1.65 * rise(r.minutes, 10, 150)
+  if ((kind === 'infection' || p.c.problems?.includes('市中肺炎')) && b.WBC > 10000)
     values.WBC = Math.round((b.WBC * (1 + 0.025 * k - 0.08 * responseToAbx)) / 100) * 100
   if (kind === 'hemorrhage') values.Hb = Math.max(3, b.Hb - 0.55 * k - Math.min(0.85, isotonic / 1300))
   if ((shock || r.deficit) && b.Cr < 7) {

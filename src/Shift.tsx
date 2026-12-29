@@ -312,6 +312,17 @@ export function Review({
             </div>
             <h3>症例設定上の診断</h3>
             <p className="reviewDx">{p.c.dx}</p>
+            {p.c.problems && (
+              <>
+                <h3>併せて評価するプロブレム</h3>
+                <ul>
+                  {p.c.problems.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+                <p className="subtle">処置後に改善した所見と残った所見を、問題ごとに振り返りましょう。</p>
+              </>
+            )}
             <p className="subtle">
               症例 {String(p.index + 1).padStart(3, '0')}　{p.c.presentation ?? '標準経過'}
             </p>

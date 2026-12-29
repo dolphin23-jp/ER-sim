@@ -19,11 +19,15 @@ export function Library({ config, patch }: { config: Config; patch: (row: Partia
       ({ c, id }) =>
         (theme === 'new'
           ? id >= priorCaseCount
-          : theme === 'v3'
-            ? id >= 310 && id < priorCaseCount
-            : !topic || topic.ids.includes(id + 1)) &&
+          : theme === 'v4'
+            ? id >= 556 && id < 724
+            : theme === 'v3'
+              ? id >= 310 && id < 556
+              : !topic || topic.ids.includes(id + 1)) &&
         (route === '全経路' || c.route === route) &&
-        simplify(String(id + 1).padStart(3, '0') + c.chief + (answers ? c.dx : '')).includes(text),
+        simplify(
+          String(id + 1).padStart(3, '0') + c.chief + (answers ? c.dx + (c.problems ?? []).join(' ') : ''),
+        ).includes(text),
     )
   }
   const matches = filtered(query, route, answers)
@@ -85,6 +89,7 @@ export function Library({ config, patch }: { config: Config; patch: (row: Partia
           <option value="new">
             新着症例（{priorCaseCount + 1}〜{cases.length}）
           </option>
+          <option value="v4">v0.4 追加分（557〜724）</option>
           <option value="v3">v0.3 追加分（311〜556）</option>
           {topics.map((t) => (
             <option key={t.name} value={t.name}>

@@ -2,6 +2,7 @@
 export interface Frame {
   consult?: string[]
   region?: Partial<Record<'CT' | 'MRI' | 'X線' | 'エコー', string[]>>
+  problems?: string[]
   dx: string
   chief: string
   // 初期年齢、性別、来院経路、緊急度、選択重み、季節（1 春〜4 冬）
