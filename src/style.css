@@ -1508,3 +1508,35 @@ input:focus-visible + .toggle {
     min-width: 0;
   }
 }
+.library .libtopic select {
+  width: 100%;
+  min-width: 0;
+  font-size: 15px;
+  text-overflow: ellipsis;
+}
+.library .libtopic {
+  min-width: 0;
+}
+.compare {
+  margin: 12px 0;
+  color: var(--ink);
+}
+.compare summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-weight: 700;
+  font-size: 14px;
+  color: #096760;
+}
+.compare p {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.compare .librows button {
+  background: #fff;
+  border-radius: 0;
+  color: var(--ink);
+}
+.compare .librows button:hover {
+  background: #e5f6f1;
+}

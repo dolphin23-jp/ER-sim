@@ -118,6 +118,10 @@ function App() {
         <Review
           s={session}
           home={home}
+          compare={(caseIndex) => {
+            home()
+            setReplay({ caseIndex, scenario: '個別', presentation: 0 })
+          }}
           retry={(p) => {
             home()
             setReplay(replayConfig(p))

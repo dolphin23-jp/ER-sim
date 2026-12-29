@@ -9,6 +9,7 @@ const measures: Record<string, [string, number, number, number]> = {
   K: ['mEq/L', 3.6, 4.8, 4.1],
   Cl: ['mEq/L', 101, 108, 104],
   BUN: ['mg/dL', 8, 20, 14],
+  尿酸: ['mg/dL', 2.5, 7, 5.2],
   Cr: ['mg/dL', 0.45, 1.1, 0.78],
   血糖: ['mg/dL', 70, 140, 106],
   AST: ['U/L', 13, 30, 21],

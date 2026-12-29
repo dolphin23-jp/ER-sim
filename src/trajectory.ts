@@ -27,8 +27,26 @@ type Pattern =
   | 'other'
 export function pattern(c: CaseData): Pattern {
   const d = c.dx
+  if (/腱索断裂|頻脈誘発性心筋症/.test(d)) return 'congestion'
+  if (/大動脈壁内血腫|Wellens|冠動脈解離/.test(d)) return 'ischemia'
+  if (/特発性血胸|肋間動脈|消化管出血/.test(d)) return 'hemorrhage'
+  if (/低Na血症/.test(d) && !/偽性|高血糖|消化管喪失/.test(d)) return 'neuro'
+  if (
+    /低K血症|低Mg血症|遠位尿細管性|Gitelman|原発性アルドステロン|偽アルドステロン|腫瘍崩壊|尿管閉塞による急性腎/.test(
+      d,
+    )
+  )
+    return 'potassium'
+  if (/インスリノーマ/.test(d)) return 'hypoglycemia'
+  if (/乳酸アシドーシス|続発性副腎/.test(d)) return 'volume'
+  if (/胸腹腔交通/.test(d)) return 'pulmonary'
   if (/アナフィラキシー/.test(d)) return 'allergy'
-  if (/水中毒|SIADH|橋梗塞|延髄|椎骨動脈/.test(d)) return 'neuro'
+  if (
+    /水頭症|ベンゾジアゼピン|ウェルニッケ|尿毒症性脳症|アルコール離脱|水中毒|SIADH|橋梗塞|延髄|椎骨動脈/.test(
+      d,
+    )
+  )
+    return 'neuro'
   if (
     /気管支異物|肥満低換気|誤嚥性肺臓炎|重症筋無力症クリーゼ|血管性浮腫|口底蜂窩織炎|ギラン・バレー|食道食塊/.test(
       d,
@@ -181,7 +199,7 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
     now >= relapseAt &&
     (drugs.get('epinephrine')?.end ?? 0) < relapseAt
   const epinephrine = kind === 'allergy' && has('epinephrine', 3) && !allergicRelapse
-  const adrenal = c.dx === '副腎クリーゼ' && has('hydrocortisone', 20, 240)
+  const adrenal = /副腎クリーゼ|続発性副腎不全/.test(c.dx) && has('hydrocortisone', 20, 240)
   const deficit = c.effects.includes('輸液') && kind !== 'congestion'
   const replaced = deficit && volume >= Math.max(140, (c.kg ?? 60) * 3)
   const insulin = /インスリン|insulin/i.test(meds.get('糖補正')?.detail ?? meds.get('糖補正')?.drugId ?? '')
@@ -189,7 +207,9 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
   const rebound =
     glucose &&
     age('糖補正') >= 60 &&
-    /グリメピリド|グリベンクラミド|SU薬|遷延性|インスリン グラルギン/.test(c.meds.join(' ') + c.dx)
+    /グリメピリド|グリベンクラミド|SU薬|遷延性|インスリン グラルギン|インスリノーマ/.test(
+      c.meds.join(' ') + c.dx,
+    )
   const binder =
     c.labs.K >= 5.5 && (has('zirconium', 120) || has('polystyrene', 240) || has('polystyreneca', 240))
   const replaceK = c.labs.K < 3.5 && has('potassium', 120)
@@ -222,9 +242,12 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
   // +1 progression, 0 temporary stabilization, -1 recovery by one stage at the next review.
   let progress = c.decline ? 1 : 0
   if (glucose && !rebound && kind === 'hypoglycemia') progress = -1
-  else if ((soluteTime >= 30 && kind === 'potassium') || (kind === 'congestion' && removed > volume + 250))
+  else if (
+    (soluteTime >= 30 && kind === 'potassium' && c.labs.K >= 5.5) ||
+    (kind === 'congestion' && removed > volume + 250)
+  )
     progress = -1
-  else if (soluteTime >= 60 && /高マグネシウム|尿毒症/.test(c.dx)) progress = 0
+  else if (soluteTime >= 60 && /高マグネシウム|尿毒症|メトホルミン関連/.test(c.dx)) progress = 0
   else if (epinephrine) progress = -1
   else if (adrenal) progress = replaced ? -1 : 0
   else if (kind === 'bronchospasm' && works('副腎皮質ステロイド', 120, 480)) progress = 0
@@ -399,7 +422,7 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
     v.gcs = Math.min(v.gcs, 12)
     t.push('いったん落ち着いた冷汗が再び出ています')
   }
-  if (kind === 'potassium' && r.soluteTime >= 30 && v.hr < 55) v.hr += 9
+  if (kind === 'potassium' && c.labs.K >= 5.5 && r.soluteTime >= 30 && v.hr < 55) v.hr += 9
   if (kind === 'heat' && r.works('体表冷却', 10))
     v.temp = Math.max(37.5, b.temp - Math.min(2.8, r.age('体表冷却') * 0.08))
   if (kind === 'cold' && r.works('保温', 20))
@@ -427,7 +450,7 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
       t.push('口渇と立ちくらみを訴えています。尿量・出納の確認をお願いします')
     }
   }
-  if (r.works('導尿', 5) && /尿閉|腎後性急性腎障害/.test(c.dx))
+  if (r.works('導尿', 5) && /尿閉|腎後性急性腎障害|尿道カテーテル閉塞/.test(c.dx))
     t.push('排尿があり、下腹部の張りが軽くなりました')
   if (r.works('安静', 30) && c.dx === '血圧上昇') {
     v.sbp -= 14

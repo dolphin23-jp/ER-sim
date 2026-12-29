@@ -53,6 +53,7 @@ const regions: Record<string, string[]> = {
     '大腸憩室炎',
   ],
   骨盤: ['肉眼的血尿', '尿道カテーテル周囲の尿漏れ', '大腿骨頸部骨折', '急性膀胱炎', '急性尿閉'],
+  脊椎: ['頸髄硬膜外膿瘍', '化膿性脊椎炎', '急性腰痛症'],
   四肢: [
     '透析シャント閉塞',
     '足関節捻挫',
@@ -71,7 +72,7 @@ export function caseReport(c: CaseData, name: string, detail = ''): string | und
     return '速報なし。最終報告は後日。結果の追跡が必要。'
   }
   if (['CT', 'MRI', 'エコー', 'X線'].includes(name)) {
-    const area = detail.match(/(?:^|対象 )(胸腹部|頭部|頸部|胸部|腹部|骨盤|四肢)(?:$| )/)?.[1]
+    const area = detail.match(/(?:^|対象 )(胸腹部|頭部|頸部|胸部|腹部|骨盤|四肢|脊椎)(?:$| )/)?.[1]
     const requested = area === '胸腹部' ? ['胸部', '腹部'] : area ? [area] : []
     const specific = c.region?.[name as keyof NonNullable<CaseData['region']>]
     if (

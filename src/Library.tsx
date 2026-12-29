@@ -1,5 +1,6 @@
 import { useState, useLayoutEffect, useRef } from 'react'
 import { Search, Eye, EyeOff, Shuffle, Check } from 'lucide-react'
+import { topics } from './topics'
 import { cases } from './cases'
 import { layersFor } from './presentations'
 import type { Config } from './model'
@@ -9,28 +10,38 @@ const simplify = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s/g,
 export function Library({ config, patch }: { config: Config; patch: (row: Partial<Config>) => void }) {
   const [query, search] = useState(''),
     [route, filter] = useState('全経路'),
-    [answers, show] = useState(false)
-  const filtered = (query: string, route: string, answers: boolean) =>
-    records.filter(
+    [answers, show] = useState(false),
+    [focus, selectTopic] = useState('')
+  const filtered = (query: string, route: string, answers: boolean, theme = focus) => {
+    const topic = topics.find((t) => t.name === theme)
+    const text = simplify(query)
+    return records.filter(
       ({ c, id }) =>
+        (theme === 'new' ? id >= 310 : !topic || topic.ids.includes(id + 1)) &&
         (route === '全経路' || c.route === route) &&
-        simplify(String(id + 1).padStart(3, '0') + c.chief + (answers ? c.dx : '')).includes(simplify(query)),
+        simplify(String(id + 1).padStart(3, '0') + c.chief + (answers ? c.dx : '')).includes(text),
     )
+  }
   const matches = filtered(query, route, answers)
   const item = records[config.caseIndex ?? 0]
   const list = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = list.current
     const chosen = el?.querySelector<HTMLElement>('button[aria-pressed=true]')
+    if (!item && matches.length) {
+      choose(matches[0].id)
+      return
+    }
     if (!el || !chosen) return
     const top = chosen.offsetTop,
       bottom = top + chosen.offsetHeight
     if (top < el.scrollTop || bottom > el.scrollTop + el.clientHeight)
       el.scrollTop = Math.max(0, top - (el.clientHeight - chosen.offsetHeight) / 2)
-  }, [item, query, route, answers])
+  }, [item, query, route, answers, focus])
   const choose = (i: number) => patch({ caseIndex: i, presentation: 0, caseSeed: 0 })
-  function refresh(text: string, source: string, reveal: boolean) {
-    const next = filtered(text, source, reveal)
+  function refresh(text: string, source: string, reveal: boolean, theme = focus) {
+    const next = filtered(text, source, reveal, theme)
+    selectTopic(theme)
     if (!next.some((r) => r.id === item?.id)) choose(next[0]?.id ?? -1)
     search(text)
     filter(source)
@@ -59,6 +70,22 @@ export function Library({ config, patch }: { config: Config; patch: (row: Partia
           おまかせ
         </button>
       </div>
+      <label className="startfield libtopic">
+        <span>鑑別テーマ</span>
+        <select
+          aria-label="鑑別テーマ"
+          value={focus}
+          onChange={(e) => refresh('', '全経路', answers, e.target.value)}
+        >
+          <option value="">すべての症例</option>
+          <option value="new">新着症例（311〜{cases.length}）</option>
+          {topics.map((t) => (
+            <option key={t.name} value={t.name}>
+              {t.name}（{t.ids.length}例）
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="libsearch">
         <label>
           <Search size={17} />
@@ -76,8 +103,15 @@ export function Library({ config, patch }: { config: Config; patch: (row: Partia
           ))}
         </select>
       </div>
-      <div className="librows" ref={list} key={query + route}>
-        {!matches.length && <p>一致する症例がありません</p>}
+      <div className="librows" ref={list} key={focus + query + route}>
+        {!matches.length && (
+          <p>
+            一致する症例がありません。
+            <button className="textbtn" onClick={() => refresh('', '全経路', answers, '')}>
+              絞り込みを解除
+            </button>
+          </p>
+        )}
         {matches.map(({ c, id }) => (
           <button key={id} aria-pressed={item.id === id} onClick={() => choose(id)}>
             <small>{String(id + 1).padStart(3, '0')}</small>

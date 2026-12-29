@@ -65,7 +65,7 @@ export function Help({ close }: { close: () => void }) {
           ],
           [
             '症例集',
-            '主訴・来院経路・症例番号で絞り込み、1名を診療できます。「診断名を表示」は病名を指定して練習したいときに使います。',
+            '「鑑別テーマ」で新着症例や練習したい領域を選び、主訴・来院経路・症例番号で絞り込めます。振り返りから関連症例を選んで比較できます。「診断名を表示」は病名を指定して練習したいときに使います。',
           ],
           [
             '薬剤と再評価',
@@ -185,7 +185,7 @@ export default function Setup({ replay, last, start, resume, help, warning }: Pr
               <Settings2 size={21} />
               当直の設定
             </h2>
-            <span className="pilot">学習用 β</span>
+            <span className="pilot">学習用 v0.3</span>
           </div>
           {last && (
             <button className="resume" onClick={resume}>
@@ -201,7 +201,11 @@ export default function Setup({ replay, last, start, resume, help, warning }: Pr
           )}
           <div className="seg" role="group" aria-label="当直モード">
             {(['当直', '演習', '腎臓', '個別'] as const).map((s, i) => (
-              <button key={s} aria-pressed={c.scenario === s} onClick={() => patch({ scenario: s })}>
+              <button
+                key={s}
+                aria-pressed={c.scenario === s}
+                onClick={() => patch({ scenario: s, ...(c.caseIndex === -1 ? { caseIndex: 0 } : {}) })}
+              >
                 {['通常当直', '2人の演習', '腎疾患中心', '症例集'][i]}
               </button>
             ))}

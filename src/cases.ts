@@ -1,3 +1,8 @@
+import { extraReports } from './extraReports'
+import { newNeuro } from './newNeuro'
+import { newTrunk } from './newTrunk'
+import { newSystemic } from './newSystemic'
+import { newRenal, kidneyTopics } from './newRenal'
 import { thorax } from './casesThorax'
 import type { CaseData } from './model'
 import type { Frame } from './casesTypes'
@@ -23,6 +28,10 @@ const frames: Frame[] = [
   ...metabolicCases,
   ...thorax,
   ...digest,
+  ...newRenal,
+  ...newNeuro,
+  ...newTrunk,
+  ...newSystemic,
 ]
 const backgrounds = [
   '同居家族が車で迎えに来られる。日常生活は自立している。',
@@ -134,6 +143,7 @@ function assemble(frame: Frame, seed: number): CaseData {
     ...normalResults,
     ...supplementalReports(frame.dx),
     心電図: rhythm + '。明らかな急性ST変化なし。',
+    ...extraReports[frame.dx],
     ...frame.result,
   }
   const ask = {
@@ -215,7 +225,7 @@ export const cases: CaseData[] = frames.map((f) => assemble(f, 0))
 // 腎臓モードでは腎後性・代謝性の鑑別、腎機能低下を伴う低血糖も経験できる。
 const renalDiagnoses = new Set([...renal.map((frame) => frame.dx), '急性腎盂腎炎'])
 export function renalCase(c: CaseData): boolean {
-  return renalDiagnoses.has(c.dx) || renalExtension.has(c.dx)
+  return renalDiagnoses.has(c.dx) || renalExtension.has(c.dx) || kidneyTopics.has(c.dx)
 }
 
 // 本施設での担当候補。連絡先の一致と、実際に介入が行われたことは別に扱う。

@@ -1,4 +1,21 @@
+// Minutes from collection to the simulated preliminary report at this facility.
+export const targetedTests: Record<string, number> = {
+  イオン化Ca: 8,
+  内因性インスリン: 120,
+  髄液検査: 32,
+  眼圧測定: 0,
+  血中薬物濃度: 75,
+  関節液検査: 40,
+  腹水検査: 35,
+  胸水検査: 35,
+  貧血精査: 85,
+  '白血球分画・末梢血像': 35,
+  血沈: 60,
+  免疫検査: 180,
+}
+export const samplingProcedures = ['髄液検査', '関節液検査', '腹水検査', '胸水検査']
 export const tests = [
+  ...Object.keys(targetedTests),
   '血算',
   '生化学',
   '電解質',
@@ -6,6 +23,7 @@ export const tests = [
   '血液ガス',
   '簡易血糖',
   '尿検査',
+  '尿酸',
   '尿電解質',
   '血清浸透圧',
   '血中ケトン体',
@@ -83,6 +101,7 @@ export const panels: Record<string, string[]> = {
   電解質: ['Na', 'K', 'Cl', 'Ca', 'P', 'Mg'],
   血液ガス: ['pH', 'HCO₃⁻', 'pCO₂', '乳酸'],
   簡易血糖: ['血糖'],
+  尿酸: ['尿酸'],
   凝固: ['PT-INR', 'APTT', 'Dダイマー'],
   トロポニン: ['トロポニン'],
   BNP: ['BNP'],

@@ -1,3 +1,5 @@
+import { topics } from './topics'
+import { cases } from './cases'
 import Trends from './Trends'
 import { useState, type ReactNode } from 'react'
 import {
@@ -226,7 +228,17 @@ function DecisionHistory({ p, tasks }: { p: Patient; tasks: Task[] }) {
     </section>
   )
 }
-export function Review({ s, home, retry }: { s: Sim; home: () => void; retry: (p: Patient) => void }) {
+export function Review({
+  s,
+  home,
+  retry,
+  compare,
+}: {
+  s: Sim
+  home: () => void
+  retry: (p: Patient) => void
+  compare: (i: number) => void
+}) {
   const [chosen, set] = useState(s.patients[0].id)
   const p = s.patients.find((x) => x.id === chosen)!,
     tasks = s.tasks.filter((t) => t.pid === p.id)
@@ -387,6 +399,33 @@ export function Review({ s, home, retry }: { s: Sim; home: () => void; retry: (p
                 <p>基本診察の記録がありません。診察できた時点と優先した対応を確認しましょう。</p>
               )}
             </section>
+            {topics
+              .filter((t) => t.ids.includes(p.index + 1))
+              .map((t) => (
+                <details className="compare" key={t.name}>
+                  <summary>関連症例と比較　{t.name}</summary>
+                  <p>{t.question}</p>
+                  <div className="librows">
+                    {t.ids
+                      .filter((n) => n !== p.index + 1)
+                      .map((n) => {
+                        const c = cases[n - 1]
+                        return (
+                          <button key={n} onClick={() => compare(n - 1)}>
+                            <small>{String(n).padStart(3, '0')}</small>
+                            <span>
+                              {c.chief}
+                              <small>
+                                {c.age}歳 {c.sex}性　{c.route}
+                              </small>
+                            </span>
+                            <ChevronRight size={15} />
+                          </button>
+                        )
+                      })}
+                  </div>
+                </details>
+              ))}
             <Trends patient={p} tasks={tasks} />
             <DecisionHistory p={p} tasks={tasks} />
             <h3>診療時の記録</h3>

@@ -14,7 +14,7 @@ import {
   Scan,
   Stethoscope,
 } from 'lucide-react'
-import { consults, panels, tests, treatments } from './catalog'
+import { consults, panels, tests, treatments, targetedTests, samplingProcedures } from './catalog'
 import type { Request } from './model'
 import {
   Field,
@@ -39,6 +39,10 @@ const bundles: Record<string, string[]> = {
   意識障害: ['血算', '生化学', '電解質', '血液ガス', '心電図'],
   腎障害: ['生化学', '電解質', '血液ガス', '尿検査'],
   外傷: ['血算', '生化学', '凝固'],
+  低Na: ['電解質', '生化学', '尿電解質', '血清浸透圧', '尿検査'],
+  低K: ['電解質', '生化学', '血液ガス', '尿電解質', '心電図'],
+  貧血: ['血算', '生化学', '貧血精査', '白血球分画・末梢血像'],
+  関節痛: ['血算', '生化学', '炎症反応', '尿酸', '血沈'],
 }
 const imaging = ['エコー', 'X線', 'CT', 'MRI']
 const bedside = treatments.filter((n) => !medicines.includes(n) && n !== '透析')
@@ -133,7 +137,11 @@ function configure(ctx: ChartView, n: string): Choice[] {
   if (n === '透析') return dialysisRows(ctx.patient.draft.mode)
   if (imaging.includes(n))
     return [
-      [n + 'Area', '対象', ['主訴に対応する部位', '頭部', '頸部', '胸部', '腹部', '骨盤', '四肢', '胸腹部']],
+      [
+        n + 'Area',
+        '対象',
+        ['主訴に対応する部位', '頭部', '頸部', '胸部', '腹部', '骨盤', '四肢', '脊椎', '胸腹部'],
+      ],
       ...(['CT', 'MRI'].includes(n)
         ? [[n + 'Contrast', '撮影条件', ['単純', '造影', '単純＋造影']] as Choice]
         : []),
@@ -300,7 +308,9 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
               <p className="ec-note">項目をまとめて追加します。明細は個別に外せます。</p>
             </Section>
             <Section title="検体検査">
-              {options(tests.filter((n) => !imaging.includes(n) && n !== '心電図'))}
+              {options(
+                tests.filter((n) => !imaging.includes(n) && n !== '心電図' && targetedTests[n] == null),
+              )}
               {draft.some((n) => panels[n]) && (
                 <Fold title="選択中の検査の内訳">
                   <Pairs rows={draft.filter((n) => panels[n]).map((n) => [n, panels[n].join('、')])} />
@@ -319,6 +329,17 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
               <p className="ec-note">
                 撮影部位と条件を詳細設定で選択できます。所見は文章で届き、設定のない部位は「未収載」と表示します。
               </p>
+            </Section>
+            <Section title="追加検査・穿刺検体">
+              {options(Object.keys(targetedTests))}
+              <p className="ec-note">
+                院内で得られる速報を文章で表示します。未収載の項目は陰性とは判定できません。
+              </p>
+              {draft.some((n) => samplingProcedures.includes(n)) && (
+                <p className="ec-panel ec-warn">
+                  穿刺を伴う検査です。適応・禁忌・出血リスクと同意を確認してください。手技の詳細や合併症は演習に含まれません。
+                </p>
+              )}
             </Section>
           </>
         ) : (

@@ -1,5 +1,5 @@
+import { panels, samplingProcedures, targetedTests } from './catalog'
 import { cases, makeCase, caseReport, consultMatches, renalCase } from './cases'
-import { panels } from './catalog'
 import { layersFor } from './presentations'
 import { renalCourse } from './dialysis'
 import { afterTreatment, evaluate, sampleLabs, schedule } from './trajectory'
@@ -290,6 +290,9 @@ function requirements(t: Task): Staff['role'][] {
   if (t.kind === 'consult') return t.name === '外科当直' ? ['医師', '外科医'] : ['医師']
   if (img[t.name]) return ['看護師', '助手', '放射線技師']
   if (t.name === '透析') return ['医師', '臨床工学技士']
+  if (t.kind === 'test' && samplingProcedures.includes(t.name)) return ['医師', '看護師']
+  if (t.kind === 'test' && t.name === '眼圧測定') return ['医師']
+  if (t.kind === 'test' && targetedTests[t.name] != null) return ['看護師', '検査技師']
   if (t.name === 'NPPV') return ['医師', '看護師']
   if (['エコー', '気道管理', '創処置', '固定', '止血'].includes(t.name)) return ['医師', '看護師']
   if (t.name === '簡易血糖') return ['看護師']
@@ -305,6 +308,8 @@ function duration(t: Task) {
   if (t.kind === 'consult') return 150
   if (t.kind === 'transfer') return 420
   if (t.drugId === 'epinephrine' || t.drugId === 'glucose') return 45
+  if (t.kind === 'test' && samplingProcedures.includes(t.name)) return t.name === '髄液検査' ? 1200 : 900
+  if (t.kind === 'test' && t.name === '眼圧測定') return 300
   if (t.name === '透析') return 180
   if (t.name === '簡易血糖') return 35
   return (
@@ -326,6 +331,7 @@ function duration(t: Task) {
 }
 function waitForResult(t: Task) {
   if (t.kind !== 'test' || t.name === '簡易血糖') return 0
+  if (targetedTests[t.name] != null) return targetedTests[t.name] * 60
   if (t.name === '培養') return 86400
   if (specialtyLabs.includes(t.name)) return ['コルチゾール', '甲状腺機能'].includes(t.name) ? 3600 : 1200
   if (panels[t.name]) return t.name === '血液ガス' ? 150 : 1200
@@ -400,6 +406,12 @@ function begin(s: Sim, p: Patient, t: Task) {
   if (img[t.name]) p.place = img[t.name]
   if (t.kind === 'test') {
     t.sample = s.now
+    if (t.name === '内因性インスリン' && p.c.results[t.name]) {
+      const glucose = sampleLabs(p, s.now, s.tasks, ['血糖'], delivered(p, s.now)).血糖
+      if (glucose >= 70)
+        t.result =
+          '今回の検体採取時は低血糖を認めず。低血糖発作中のインスリン分泌はこの検体では判断できません。'
+    }
     if (t.name === '心電図' && /高カリウム/.test(p.c.dx)) {
       const k = sampleLabs(p, s.now, s.tasks, ['K'], delivered(p, s.now)).K
       if (k < 5.8)
@@ -441,6 +453,7 @@ function report(s: Sim, p: Patient, t: Task) {
   t.report = s.now
   t.result ??=
     caseReport(p.c, t.name, t.detail) ??
+    (targetedTests[t.name] != null ? 'この症例では所見未収載。陰性とは判定できません。' : undefined) ??
     (t.values && Object.keys(t.values).length ? '検査結果を受信' : 'この症例では所見データなし')
   if (isClosed(p)) {
     record(s, p, t.name + ' 結果を' + (p.status === '移管済' ? 'ユニット担当へ転送' : '引き継ぎ先へ通知'))
