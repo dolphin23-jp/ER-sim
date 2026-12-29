@@ -1,0 +1,122 @@
+import { useState, useLayoutEffect, useRef } from 'react'
+import { Search, Eye, EyeOff, Shuffle, Check } from 'lucide-react'
+import { cases } from './cases'
+import { layersFor } from './presentations'
+import type { Config } from './model'
+const records = cases.map((c, id) => ({ c, id, layers: layersFor(c) }))
+export const variantCount = records.reduce((n, r) => n + r.layers.length, 0)
+const simplify = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s/g, '')
+export function Library({ config, patch }: { config: Config; patch: (row: Partial<Config>) => void }) {
+  const [query, search] = useState(''),
+    [route, filter] = useState('全経路'),
+    [answers, show] = useState(false)
+  const filtered = (query: string, route: string, answers: boolean) =>
+    records.filter(
+      ({ c, id }) =>
+        (route === '全経路' || c.route === route) &&
+        simplify(String(id + 1).padStart(3, '0') + c.chief + (answers ? c.dx : '')).includes(simplify(query)),
+    )
+  const matches = filtered(query, route, answers)
+  const item = records[config.caseIndex ?? 0]
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = list.current
+    const chosen = el?.querySelector<HTMLElement>('button[aria-pressed=true]')
+    if (!el || !chosen) return
+    const top = chosen.offsetTop,
+      bottom = top + chosen.offsetHeight
+    if (top < el.scrollTop || bottom > el.scrollTop + el.clientHeight)
+      el.scrollTop = Math.max(0, top - (el.clientHeight - chosen.offsetHeight) / 2)
+  }, [item, query, route, answers])
+  const choose = (i: number) => patch({ caseIndex: i, presentation: 0, caseSeed: 0 })
+  function refresh(text: string, source: string, reveal: boolean) {
+    const next = filtered(text, source, reveal)
+    if (!next.some((r) => r.id === item?.id)) choose(next[0]?.id ?? -1)
+    search(text)
+    filter(source)
+    show(reveal)
+  }
+  return (
+    <section className="library">
+      <div className="spread">
+        <strong>症例集　{cases.length}例</strong>
+        <small>経過・背景別 {variantCount}通り</small>
+      </div>
+      <div className="spread">
+        <button className="textbtn" aria-pressed={answers} onClick={() => refresh('', route, !answers)}>
+          {answers ? <EyeOff size={16} /> : <Eye size={16} />}
+          {answers ? '診断名を隠す' : '診断名を表示'}
+        </button>
+        <button
+          className="textbtn"
+          disabled={!matches.length}
+          onClick={() => {
+            const group = matches.filter((m) => m.id !== item.id)
+            choose((group.length ? group[Math.floor(Math.random() * group.length)] : matches[0]).id)
+          }}
+        >
+          <Shuffle size={16} />
+          おまかせ
+        </button>
+      </div>
+      <div className="libsearch">
+        <label>
+          <Search size={17} />
+          <input
+            type="search"
+            aria-label="症例検索"
+            placeholder={answers ? '病名・主訴・番号' : '主訴・番号'}
+            value={query}
+            onChange={(e) => refresh(e.target.value, route, answers)}
+          />
+        </label>
+        <select value={route} aria-label="来院経路" onChange={(e) => refresh(query, e.target.value, answers)}>
+          {['全経路', '徒歩', '救急搬送', '紹介'].map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      </div>
+      <div className="librows" ref={list} key={query + route}>
+        {!matches.length && <p>一致する症例がありません</p>}
+        {matches.map(({ c, id }) => (
+          <button key={id} aria-pressed={item.id === id} onClick={() => choose(id)}>
+            <small>{String(id + 1).padStart(3, '0')}</small>
+            <span>
+              {answers ? c.dx : c.chief}
+              <small>
+                {c.age}歳 {c.sex}性　{c.route}
+                {answers ? '　' + c.chief : ''}
+              </small>
+            </span>
+            {item.id === id && <Check size={16} />}
+          </button>
+        ))}
+      </div>
+      {item && (
+        <>
+          <div className="spread">
+            <b>
+              {String(item.id + 1).padStart(3, '0')}　{item.c.chief}
+            </b>
+            <small>{matches.length}例該当</small>
+          </div>
+          <label className="startfield">
+            <span>経過・背景を選択</span>
+            <select
+              aria-label="経過・背景"
+              value={config.presentation ?? 0}
+              onChange={(e) => patch({ presentation: +e.target.value })}
+            >
+              {item.layers.map((l, i) => (
+                <option key={i} value={i}>
+                  {i + 1}　{l.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
+      <p>選んだ1名を担当します。新しい来院はありません。</p>
+    </section>
+  )
+}
