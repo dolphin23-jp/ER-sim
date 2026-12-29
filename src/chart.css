@@ -724,3 +724,58 @@
   align-items: center;
   gap: 5px;
 }
+
+.ec-chart .drug-search label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid #bbd0df;
+  border-radius: 9px;
+  color: var(--ec-muted);
+  background: white;
+}
+.ec-chart .drug-search input {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 6px 0;
+  min-height: 43px;
+  font-size: 16px;
+}
+.ec-chart .drug-search label:focus-within {
+  outline: 2px solid var(--ec-primary);
+}
+.ec-chart .drug-hits {
+  max-height: 230px;
+  overflow: auto;
+  border: 1px solid var(--ec-line);
+  border-radius: 10px;
+}
+.ec-chart .drug-hits button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  justify-content: space-between;
+}
+.ec-chart .drug-hits button + button {
+  border-top: 1px solid var(--ec-line);
+}
+.ec-chart .drug-hits svg {
+  flex: none;
+  color: var(--ec-primary);
+}
+.ec-chart .drug-search small {
+  display: block;
+  color: var(--ec-muted);
+  line-height: 1.5;
+  margin: 4px 0;
+  font-weight: 400;
+}

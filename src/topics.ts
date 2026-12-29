@@ -1,3 +1,12 @@
+import { topicsGeneral } from './visitsGeneral'
+import { topicsTorso, visitsTorso } from './visitsTorso'
+import { visitsRenal } from './visitsRenal'
+
+export const priorCaseCount = 556
+const torsoStart = priorCaseCount + visitsRenal.length
+const newThemes = (entries: typeof topicsGeneral, start: number) =>
+  entries.map(({ name, question, ids }) => group(name, question, ...ids.map((n) => n + start)))
+
 // Stable, one-based library numbers. Each selection may span several specialties.
 // Review questions never include a patient's undisclosed diagnosis.
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
@@ -5,6 +14,55 @@ function group(name: string, question: string, ...ids: number[]) {
   return { name, question, ids }
 }
 export const topics = [
+  group(
+    '冷汗・血糖の変動',
+    '発作時の血糖をどの方法で確かめ、食事・服薬・機器の情報から再発や悪化をどう予測したか。',
+    ...range(557, 564),
+    28,
+    101,
+    350,
+    351,
+  ),
+  group(
+    '尿が出ない・尿が赤い',
+    '下部と上部尿路のどちらに問題がありそうか。尿の色、残尿と腎盂の所見は一致したか。',
+    ...range(565, 572),
+    21,
+    71,
+    75,
+    315,
+  ),
+  group(
+    '尿所見と全身症状',
+    '蛋白・潜血と沈渣は整合するか。皮膚、呼吸、血球の変化を含む原因を考えたか。',
+    ...range(573, 580),
+    76,
+    77,
+    78,
+    313,
+  ),
+  group(
+    '筋力低下・しびれと電解質',
+    '内服、食事、注射と発症の時間関係を聴取し、心電図や酸塩基平衡と照合したか。',
+    ...range(581, 588),
+    92,
+    107,
+    331,
+    338,
+  ),
+  group(
+    '透析前後のトラブル',
+    '前回の治療時刻と条件、アクセスの状態、今回の除水や溶質除去の必要性をどう評価したか。',
+    ...range(589, 596),
+    18,
+    24,
+    81,
+    83,
+    344,
+  ),
+  ...newThemes(topicsTorso, torsoStart),
+  ...newThemes(topicsGeneral, torsoStart + visitsTorso.length),
+
   group(
     '意識変容・けいれん',
     'いつも通りだった最後の時刻、血糖、呼吸、薬歴をどの順に確かめたか。',

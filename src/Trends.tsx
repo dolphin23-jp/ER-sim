@@ -6,7 +6,7 @@ import './trends.css'
 
 type Props = { patient: Patient; tasks: Task[] }
 type Point = { at: number; value: number; lower?: number; source: string }
-type Intervention = { at: number; name: string; detail?: string }
+type Intervention = { id: string; at: number; name: string; detail?: string }
 type Metric = { name: string; unit: string; span: number; key: keyof Vitals }
 const vitals: Metric[] = [
   { name: '血圧', key: 'sbp', unit: 'mmHg', span: 40 },
@@ -17,6 +17,7 @@ const vitals: Metric[] = [
   { name: 'GCS', key: 'gcs', unit: '点', span: 6 },
 ]
 const stamp = (at: number) => (at >= 86400 ? '翌' : '') + time(at)
+const exactStamp = (at: number) => stamp(at) + ':' + String(Math.floor(at % 60)).padStart(2, '0')
 const ordered = (a: { at: number }, b: { at: number }) => a.at - b.at
 const primary = '#1465ae',
   lower = '#087c72',
@@ -85,8 +86,7 @@ function Plot({
       ? 0
       : Math.max(1, Math.min(6, Math.floor((right - left) / 55) - 1, Math.floor((end - start) / 60)))
   const showSeconds = end - start < 120
-  const textTime = (at: number) =>
-    stamp(at) + (showSeconds ? ':' + String(Math.floor(at % 60)).padStart(2, '0') : '')
+  const textTime = showSeconds ? exactStamp : stamp
   const lines = selected.lower != null ? (['value', 'lower'] as const) : (['value'] as const)
   function locate(e: PointerEvent<SVGSVGElement>) {
     const pos = e.clientX - e.currentTarget.getBoundingClientRect().left
@@ -189,18 +189,153 @@ function Plot({
   )
 }
 
+// A report can arrive after treatment even though the specimen was drawn before
+// it. Compare observation times only, skipping ties whose order is ambiguous.
+function sides<T extends { at: number }>(observations: T[], at: number) {
+  let before: T | undefined, after: T | undefined
+  for (const item of observations) {
+    if (item.at < at && (!before || item.at > before.at)) before = item
+    if (item.at > at && (!after || item.at > after.at)) after = item
+  }
+  return [before, after] as const
+}
+
+function Comparison({
+  readings,
+  labs,
+  events,
+  selectedLab,
+}: {
+  readings: Patient['readings']
+  labs: Map<string, Point[]>
+  events: Intervention[]
+  selectedLab?: string
+}) {
+  const [chosen, select] = useState<string>()
+  const latest = events.at(-1)!
+  const event = events.find((e) => e.id === chosen) ?? latest
+  const vitalsAt = sides(readings, event.at)
+  const rows = Array.from(labs, ([name, samples]) => {
+    const pair = sides(samples, event.at)
+    const range = labRanges[name]
+    const abnormal = range && pair.some((p) => p && (p.value < range[0] || p.value > range[1]))
+    const changed = pair[0] && pair[1] && pair[0].value !== pair[1].value
+    return {
+      name,
+      pair,
+      show: pair.some(Boolean) && (samples.length > 1 || abnormal || name === selectedLab),
+      changed,
+    }
+  })
+    .filter((r) => r.show)
+    .sort((a, b) => Number(!!b.changed) - Number(!!a.changed))
+  return (
+    <>
+      <select
+        aria-label="比較する治療"
+        value={event.id}
+        onChange={(e) => select(e.target.value === latest.id ? undefined : e.target.value)}
+      >
+        {events.map((e) => (
+          <option key={e.id} value={e.id}>
+            {exactStamp(e.at)}　{e.name}
+          </option>
+        ))}
+      </select>
+      {event.detail && (
+        <p>
+          <strong>{event.detail.split(' ／ ', 3).join(' ／ ')}</strong>
+        </p>
+      )}
+      <p>実施前の最終値と実施後の最新値です。同時刻の記録は除きます。ほかの治療や病状の変化も影響します。</p>
+      <table aria-label="治療前後の測定値">
+        <thead>
+          <tr>
+            <th scope="col">バイタル</th>
+            {vitalsAt.map((r, i) => (
+              <th scope="col" key={i}>
+                {i ? '実施後' : '実施前'}
+                {r && <small>{exactStamp(r.at)}</small>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {vitals.map(({ key, name, unit }) => (
+            <tr key={key}>
+              <th scope="row">
+                {name} <small>{unit}</small>
+              </th>
+              {vitalsAt.map((r, i) => (
+                <td key={i}>
+                  {r ? (
+                    <>
+                      {key === 'sbp'
+                        ? r.v.sbp + '/' + r.v.dbp
+                        : key === 'temp'
+                          ? r.v.temp.toFixed(1)
+                          : r.v[key]}
+                      {key === 'spo2' && <small>{r.oxygen}</small>}
+                    </>
+                  ) : (
+                    <small>未測定</small>
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+        {rows.length > 0 && (
+          <tbody>
+            <tr>
+              <th scope="col">採血</th>
+              <th scope="col">実施前</th>
+              <th scope="col">実施後</th>
+            </tr>
+            {rows.map(({ name, pair }) => (
+              <tr key={name}>
+                <th scope="row">
+                  {name} <small>{labUnits[name]}</small>
+                </th>
+                {pair.map((p, i) => (
+                  <td key={i}>
+                    {p ? (
+                      <>
+                        {p.value}
+                        <small>{exactStamp(p.at)}</small>
+                      </>
+                    ) : (
+                      <small>報告なし</small>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        )}
+      </table>
+      <p>
+        採血は報告済みの再検項目・異常値・グラフで選択中の項目を採取時刻で表示します。
+        {!rows.length && '該当する結果はありません。'}
+      </p>
+    </>
+  )
+}
+
 export default function Trends(props: Props) {
   return <Series key={props.patient.id} {...props} />
 }
 function Series({ patient, tasks }: Props) {
   const [lab, showLab] = useState(false)
+  const [comparing, setComparing] = useState(false)
   const [vital, selectVital] = useState(vitals[0])
   const [test, selectTest] = useState('')
   const [cursor, selectAt] = useState<{ at: number; offset: number }>()
   const events: Intervention[] = []
   // A completed dialysis task is an order. Plot it only once the treatment team
   // has actually started dialysis. The planned stop time is not an observation.
-  if (patient.dialysisStart != null) events.push({ at: patient.dialysisStart, name: '透析開始' })
+  if (patient.dialysisStart != null)
+    events.push({ id: 'dialysis', at: patient.dialysisStart, name: '透析開始' })
   const labs = new Map<string, Point[]>()
   for (const t of tasks) {
     // Values are already in the task during processing. Only completed reports can
@@ -210,9 +345,10 @@ function Series({ patient, tasks }: Props) {
       t.kind === 'treat' &&
       t.end != null &&
       !decisionOnly.includes(t.drugId ?? '') &&
-      !['バイタル再測定', 'モニター', '透析'].includes(t.name)
+      !t.detail?.includes('判断のみ記録') &&
+      !['バイタル再測定', 'モニター', '尿量測定', '透析'].includes(t.name)
     ) {
-      events.push({ at: t.end, name: t.name, detail: t.detail })
+      events.push({ id: t.id, at: t.end, name: t.name, detail: t.detail })
     }
     if (t.kind !== 'test' || t.sample == null || t.report == null || !t.values) continue
     for (const [key, value] of Object.entries(t.values)) {
@@ -380,6 +516,22 @@ function Series({ patient, tasks }: Props) {
             </details>
           )}
         </>
+      )}
+      {events.length > 0 && (
+        <details className="trend-comparison" onToggle={(e) => setComparing(e.currentTarget.open)}>
+          <summary>
+            治療前後を比較
+            <ChevronDown size={15} />
+          </summary>
+          {comparing && (
+            <Comparison
+              readings={patient.readings}
+              labs={labs}
+              events={events}
+              selectedLab={isLab ? chosen : undefined}
+            />
+          )}
+        </details>
       )}
     </article>
   )

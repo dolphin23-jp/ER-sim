@@ -141,6 +141,8 @@ export type Patient = {
   nextMonitor?: number
   followup?: string
   iv?: { amount: number; rate: number; started: number; product: string; stopped?: number }
+  balance?: import('./balance').Balance
+  ivPrevious?: NonNullable<Patient['iv']>[]
   ivTotal?: number
   deferredIV?: boolean
   callAfter?: number

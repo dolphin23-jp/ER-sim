@@ -1,6 +1,6 @@
 import { ExternalLink, CircleAlert } from 'lucide-react'
 import { inserts } from './drugSources'
-import { drugUrl, drugName, type Regimen, regimens } from './drugs'
+import { drugUrl, drugName, type Regimen, regimens, extraIngredients } from './drugs'
 import { Field, stamp, type ChartView, type Patch, type Values } from './chartUi'
 import type { Patient, Task } from './model'
 
@@ -37,6 +37,20 @@ const kidneyReview = new Set([
   'famotidine',
   'furosemide',
   'potassium',
+  'cephalexin',
+  'ampicillin',
+  'clindamycin',
+  'vancomycin',
+  'minocycline',
+  'oseltamivir',
+  'valacyclovir',
+  'acyclovir',
+  'magnesiumoxide',
+  'levetiracetam',
+  'tranexamicacid',
+  'ibuprofen',
+  'diclofenac',
+  'rizatriptan',
 ])
 const deliberate = new Set([
   'epinephrine',
@@ -46,6 +60,19 @@ const deliberate = new Set([
   'glucose',
   'diazepam',
   'aspirin',
+  'nitroglycerin',
+  'nicardipine',
+  'verapamil',
+  'atropine',
+  'clopidogrel',
+  'vancomycin',
+  'glucagon',
+  'levetiracetam',
+  'acyclovir',
+  'magnesiumoxide',
+  'sennoside',
+  'rizatriptan',
+  'tranexamicacid',
 ])
 export function latestLab(tasks: Task[], name: string) {
   return tasks
@@ -57,6 +84,7 @@ type Context = { patient: Patient; tasks: Task[] }
 // Match only the words in the history obtained by the player. The case's
 // hidden medication list also contains drugs still awaiting pharmacy follow-up.
 const ingredients: Record<string, RegExp> = {
+  ...extraIngredients,
   acetaminophen: /アセトアミノフェン|カロナール|アセリオ/,
   loxoprofen: /ロキソプロフェン|ロキソニン/,
   aspirin: /アスピリン/,
@@ -82,15 +110,27 @@ const ingredients: Record<string, RegExp> = {
 const families: [string, RegExp, string[]][] = [
   [
     'ペニシリン系',
-    /ペニシリン|アモキシシリン|ピペラシリン|アンピシリン/,
-    ['amoxicillin', 'pipera', 'sulbactam'],
+    /ペニシリン|アモキシシリン|サワシリン|ピペラシリン|ゾシン|アンピシリン|ビクシリン|ユナシン/,
+    ['amoxicillin', 'pipera', 'sulbactam', 'ampicillin'],
   ],
   [
     'セフェム系',
-    /セフェム|セファロスポリン|セフトリアキソン|セファゾリン|セフメタゾール|セフェピム/,
-    ['ceftriaxone', 'cefazolin', 'cefmetazole', 'cefepime'],
+    /セフェム|セファロスポリン|セフトリアキソン|セファゾリン|セフメタゾール|セフェピム|セファレキシン|ケフレックス/,
+    ['ceftriaxone', 'cefazolin', 'cefmetazole', 'cefepime', 'cephalexin'],
   ],
-  ['NSAIDs', /NSAIDs?|非ステロイド性|ロキソプロフェン|イブプロフェン|アスピリン/i, ['loxoprofen', 'aspirin']],
+  [
+    'NSAIDs',
+    /NSAIDs?|非ステロイド性|ロキソプロフェン|ロキソニン|イブプロフェン|ブルフェン|ジクロフェナク|ボルタレン|アスピリン/i,
+    ['loxoprofen', 'aspirin', 'ibuprofen', 'diclofenac'],
+  ],
+  [
+    'アシクロビル・バラシクロビル',
+    /アシクロビル|ゾビラックス|バラシクロビル|バルトレックス/,
+    ['acyclovir', 'valacyclovir'],
+  ],
+  ['テトラサイクリン系', /テトラサイクリン|ドキシサイクリン|ビブラマイシン/, ['minocycline']],
+  ['リンコマイシン系', /リンコマイシン/, ['clindamycin']],
+  ['アトロピン系', /アトロピン/, ['ipratropium']],
   ['キノロン系', /キノロン|レボフロキサシン/, ['levofloxacin']],
   ['マクロライド系', /マクロライド|アジスロマイシン/, ['azithromycin']],
   ['カルバペネム系', /カルバペネム|メロペネム/, ['meropenem']],
@@ -103,13 +143,34 @@ function matchIngredient(d: Regimen, text: string) {
   return names ? names.test(text) : text.includes(d.label.replace(/(錠|注|散)$/, ''))
 }
 
+// Flags are prompts for the learner to verify timing and coadministration.
+// Neither the hidden case medication list nor a diagnosis key is consulted.
+const homeInteractions: Record<string, [RegExp, string]> = {
+  nitroglycerin: [
+    /シルデナフィル|バイアグラ|レバチオ|バルデナフィル|レビトラ|タダラフィル|シアリス|ザルティア|アドシルカ|PDE5阻害|リオシグアト|アデムパス/i,
+    'PDE5阻害薬・リオシグアト',
+  ],
+  verapamil: [/イバブラジン|コララン/, 'イバブラジン'],
+  clindamycin: [/エリスロマイシン|エリスロシン/, 'エリスロマイシン'],
+  ibuprofen: [/ジドブジン|レトロビル/, 'ジドブジン'],
+  diclofenac: [/トリアムテレン|トリテレン/, 'トリアムテレン'],
+  rizatriptan: [/プロプラノロール|インデラル/, 'プロプラノロール'],
+}
+const hemodynamicReview = new Set(['nitroglycerin', 'nicardipine', 'verapamil', 'atropine'])
+const glucagonRepeat =
+  'グルカゴンは追加投与できません。先の指示と血糖を確認し、改善しなければ静注ブドウ糖など別の処置を選択してください。'
+
 function reviewConcerns({ patient: p, tasks }: Context, d: Regimen) {
   const info = p.known
   const issues: string[] = []
   const gcs = p.readings[0]?.v.gcs
-  if (d.route.startsWith('経口') && gcs != null && gcs < 15) {
+  if (/^(経口|舌下)/.test(d.route) && gcs != null && gcs < 15) {
     issues.push(
-      '直近の意識評価はGCS ' + gcs + '。誤嚥の危険があるため、嚥下と経口投与の可否を再評価してください。',
+      '直近の意識評価はGCS ' +
+        gcs +
+        '。誤嚥の危険があるため、嚥下と' +
+        (d.route.startsWith('舌下') ? '舌下' : '経口') +
+        '投与の可否を再評価してください。',
     )
   }
   const allergy = info.アレルギー?.text
@@ -135,16 +196,40 @@ function reviewConcerns({ patient: p, tasks }: Context, d: Regimen) {
   ) {
     issues.push('腎機能・透析歴と用量を要確認')
   }
-  if (d.group === '電解質補正') {
+  if (hemodynamicReview.has(d.id)) {
+    const reading = p.readings[0]
+    issues.push(
+      reading
+        ? '直近の測定（' +
+            stamp(reading.at) +
+            '） 血圧 ' +
+            reading.v.sbp +
+            '/' +
+            reading.v.dbp +
+            ' mmHg・脈拍 ' +
+            reading.v.hr +
+            '/分。循環動態を確認。'
+        : '血圧・脈拍未確認',
+    )
+  }
+  if (d.id === 'magnesiumoxide') {
+    const mg = latestLab(tasks, 'Mg')?.values?.Mg
+    issues.push(mg == null ? 'Mg未確認' : '直近Mg ' + mg + ' mg/dL・蓄積リスクを確認')
+  }
+  if (d.group === '電解質補正' || d.id === 'sennoside') {
     const k = latestLab(tasks, 'K')?.values?.K
     issues.push(k == null ? 'K未確認' : '直近K ' + k + ' mEq/L・適応を要確認')
   }
-  if (d.id === 'glucose' || d.id === 'insulin' || d.id === 'potassium-shift') {
+  if (d.id === 'glucose' || d.id === 'glucagon' || d.id === 'insulin' || d.id === 'potassium-shift') {
     const glucose = latestLab(tasks, '血糖')?.values?.血糖
     issues.push(glucose == null ? '血糖未確認' : '直近血糖 ' + glucose + ' mg/dL')
   }
   if (deliberate.has(d.id)) issues.push('個別の適応・用量確認が必要')
-  if (matchIngredient(d, info.持参薬?.text || '')) {
+  const home = (info.持参薬?.text ?? '').normalize('NFKC')
+  const interaction = homeInteractions[d.id]
+  if (interaction?.[0].test(home))
+    issues.push('持参薬に' + interaction[1] + 'の記載あり。併用禁忌のため服用状況を確認してください。')
+  if (matchIngredient(d, home)) {
     issues.push(d.label + 'と同じ成分が持参薬に含まれます。最終服用時刻と総量を確認してください。')
     if (info.最終服薬時刻) issues.push(info.最終服薬時刻.text)
   }
@@ -156,11 +241,38 @@ function reviewConcerns({ patient: p, tasks }: Context, d: Regimen) {
 
 // Bind manual choices to the information available at selection time. Never
 // retain a manually approved amount after a new report, indication or route.
-export function medicationDraft(ctx: Context, key: string, choices: Regimen[], form: Values) {
+export function medicationDraft(
+  ctx: Context,
+  key: string,
+  choices: Regimen[],
+  form: Values,
+): {
+  drug?: Regimen
+  dose: string
+  issues: string[]
+  token: string
+  detail: string
+  invalid: string
+  blocked?: boolean
+} {
   const drug = choices.find((d) => drugName(d) === form[key])
   if (!drug)
     return { drug, dose: '', issues: [], token: '', detail: '', invalid: '薬剤と適応を選択してください。' }
   const issues = reviewConcerns(ctx, drug)
+  if (
+    drug.id === 'glucagon' &&
+    ctx.tasks.some((t) => t.pid === ctx.patient.id && t.drugId === drug.id && t.state !== '取消')
+  ) {
+    return {
+      drug,
+      dose: '',
+      issues: [glucagonRepeat, ...issues],
+      token: '',
+      detail: '',
+      invalid: glucagonRepeat,
+      blocked: true,
+    }
+  }
   if (!drug.doses.length) issues.push('投与法と用量は個別設定')
   const token = [
     drugName(drug),
@@ -168,6 +280,7 @@ export function medicationDraft(ctx: Context, key: string, choices: Regimen[], f
     latestLab(ctx.tasks, 'Cr')?.id,
     latestLab(ctx.tasks, '血糖')?.id,
     latestLab(ctx.tasks, 'K')?.id,
+    ...(drug.id === 'magnesiumoxide' ? [latestLab(ctx.tasks, 'Mg')?.id] : []),
     ctx.patient.known.アレルギー?.at,
     ctx.patient.known.過敏歴の詳細?.at,
     ctx.patient.known.持参薬?.at,
@@ -199,6 +312,13 @@ export function medicationDraft(ctx: Context, key: string, choices: Regimen[], f
   return { drug, dose, issues, token, detail, invalid }
 }
 
+export function doseLabel(drug: Regimen) {
+  if (!drug.doses.length) return 'シミュレーション上の選択'
+  if (drug.id === 'nicardipine' || drug.id === 'dopamine') return '投与速度'
+  if (drug.id === 'acyclovir') return '体重1 kgあたりの1回量'
+  return '1回量'
+}
+
 export function DrugCard({
   ctx,
   rxKey,
@@ -217,7 +337,7 @@ export function DrugCard({
   extra?: string[]
 }) {
   const { patient: p, locked } = ctx
-  const { drug, dose, issues, token } = medicationDraft(ctx, rxKey, choices, form)
+  const { drug, dose, issues, token, blocked } = medicationDraft(ctx, rxKey, choices, form)
   const label = form[rxKey] || ''
   const change = (v: string) => patch({ [rxKey]: v, [rxKey + '.review']: '', [rxKey + '.dose']: '' })
   const options = [...extra, ...choices.map(drugName)]
@@ -254,7 +374,7 @@ export function DrugCard({
           {issues.length > 0 && (
             <div className="ec-panel ec-warn">
               <strong>
-                <CircleAlert size={15} /> {dose ? '手動選択' : '自動入力を保留'}
+                <CircleAlert size={15} /> {blocked ? '追加投与不可' : dose ? '手動選択' : '自動入力を保留'}
               </strong>
               {issues.map((issue) => (
                 <p key={issue}>{issue}</p>
@@ -271,14 +391,12 @@ export function DrugCard({
             </div>
           )}
           <Field
-            title={
-              !drug.doses.length ? 'シミュレーション上の選択' : drug.id === 'dopamine' ? '投与速度' : '1回量'
-            }
+            title={doseLabel(drug)}
             value={dose}
             options={drug.doses.length ? drug.doses : ['判断のみ記録']}
             change={(v) => patch({ [rxKey + '.dose']: v, [rxKey + '.review']: token })}
-            disabled={locked}
-            placeholder="確認後に選択"
+            disabled={locked || blocked}
+            placeholder={blocked ? '追加投与不可' : '確認後に選択'}
           />
           <div className="ec-line">
             <small>教育用の選択肢 ・ 実処方不可</small>

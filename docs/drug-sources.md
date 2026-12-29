@@ -3,6 +3,7 @@
 
 - 用量欄は本演習の選択肢です。添付文書の全用量やガイドラインに基づく第一選択を表しません。換算が必要な薬は有効成分や力価を明示し、分割用量から1回量を示す場合があります。
 - ERでの指示は1回の投与・開始のみです。間隔は添文の用法の参考情報で、反復は自動化しません。アレルギー、腎機能や検査の確認が必要な場合は初期値を保留します。この仕組みで禁忌、重複や相互作用の全ては判定できません。
+- 治療選択肢を追加した循環器薬、止血薬、抗菌薬、抗ウイルス薬なども添文の一部を示す教材です。持続静注の開始速度、静注や吸入の1回量、体重当たりの1回量は別の単位です。薬物血中濃度の測定に基づく用量設計、腎障害や透析に応じた再計算、併用禁忌や投与速度の自動判定は行いません。
 - 血液浄化用の製剤、抗凝固薬、輸液は名称の参照のみで、用量や速度の候補は演習用の選択肢です。高K血症のGI療法・心筋保護は該当製剤の国内適応外のため、製剤資料の参照とシミュレーション上の判断記録に限定します。高血糖の緊急管理も個別設定が必要なため固定用量を収載していません。
 - 版を確認するときは下記PDFと `src/drugs.ts` の適応、投与経路、1回量、間隔、制限、注意を照合します。PDFの取得時の SHA-256 を併記します。版が変わった場合には改めて内容の確認が必要です。
 
@@ -60,3 +61,34 @@
 | 人工透析液 | 2026年4月改訂 | [830001_3410535A1025_4_01](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/830001_3410535A1025_4_01) | `6218f3d4ea6993c88660bcdc8641dfe25a8d9d67c4f9293b152ce66a1933b522` |
 | ヘパリンナトリウム | 2024年7月改訂 | [180079_3334402G8042_1_10](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/180079_3334402G8042_1_10) | `ba57e4305dab23b8fd981fa585dcb30425ef398ea719a9cd3c43723c475ac79f` |
 | ナファモスタットメシル酸塩 | 2025年4月改訂 | [530169_3999407D1181_2_09](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/530169_3999407D1181_2_09) | `f4d1574786e39c07d1ddbfdc7a13921bca4e44d1440f8616729c05c7fb948ab7` |
+| ニトログリセリン | 2023年8月改訂 | [530191_2171018K1039_1_10](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/530191_2171018K1039_1_10) | `21853d1af57a2d8655d2e4baffb83c1329343698ab4d0011fe9bd6de838e7971` |
+| アムロジピンベシル酸塩 | 2026年5月改訂 | [671450_2171022F1029_4_07](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/671450_2171022F1029_4_07) | `3e75ed381a9474bf00fd5f59f39be34628118abf968803b8fa1f03b157a2697a` |
+| ニカルジピン塩酸塩 | 2026年10月改訂 | [171911_2149400A1027_2_04](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/171911_2149400A1027_2_04) | `700e789687d92bd49b6063b71db8c0f3a74d14fabe72ce107e88dc01bf10f850` |
+| ベラパミル塩酸塩 | 2025年2月改訂 | [170033_2129402A1040_1_12](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/170033_2129402A1040_1_12) | `54e39e319aacf9106f4b940331e1422bc6df3ab6a328b6f163fc26642a7b7a07` |
+| アトロピン硫酸塩水和物 | 2023年12月改訂 | [470034_1242406G1035_1_09](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/470034_1242406G1035_1_09) | `3044214987cfc2927759f0db06cb15fa2d173888b0aa47b88d946e92419fe910` |
+| クロピドグレル硫酸塩 | 2023年1月改訂 | [780069_3399008F1025_1_31](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/780069_3399008F1025_1_31) | `1cb18ed38de1a58edff348a2608644decfcd2e9a799c3f133852d5d1a7c37cb7` |
+| セファレキシン | 2023年4月改訂 | [672173_6132002M2183_3_03](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/672173_6132002M2183_3_03) | `00c8a500e034df68ff567ff3c5d4da5f0e0356c89ef7fabd41876da0900c8cea` |
+| アンピシリンナトリウム | 2023年5月改訂 | [780009_6131400D1078_1_09](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/780009_6131400D1078_1_09) | `6cae7e2b9f11285ae9e1dd7d7d4bf043fb39157eff888b6d08e979504467781e` |
+| クリンダマイシンリン酸エステル | 2026年2月改訂 | [300119_6112401A1135_1_10](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/300119_6112401A1135_1_10) | `a0eea6c05740a5bccd3dbc2000b2c4abcc1870c7cb5c41ba2127bff65e83a127` |
+| バンコマイシン塩酸塩 | 2026年4月改訂 | [180024_6113400A1200_1_04](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/180024_6113400A1200_1_04) | `b7a99c0135d997b9da49e228de75f06c47b6b7c9018d9cfa9574ddf3bce610d4` |
+| ミノサイクリン塩酸塩 | 2026年6月改訂 | [672212_6152005F1052_3_07](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/672212_6152005F1052_3_07) | `45b4d844ac8ea3450303fc15eb6402f7443f631a9027e02d15f0e74475373290` |
+| プロカテロール塩酸塩水和物 | 2019年10月改訂 | [180078_2259704G9033_1_09](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/180078_2259704G9033_1_09) | `4d4a8911118246c2bc44d3fc8a621ee010d43820013e36eb03115f92c038cebb` |
+| イプラトロピウム臭化物水和物 | 2020年9月改訂 | [470310_2259702G2021_2_09](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/470310_2259702G2021_2_09) | `6c770de2a9821950cca8557654585dccd7858fc2f00b32bc583c9d916a1355ec` |
+| オセルタミビルリン酸塩 | 2024年10月改訂 | [450045_6250021M1027_1_40](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/450045_6250021M1027_1_40) | `817ce9c65bcbe2037ad1b134dd11c6163ae67e008ebd21680e0871955a4f268f` |
+| バラシクロビル塩酸塩 | 2026年2月改訂 | [340278_6250019F1020_1_22](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/340278_6250019F1020_1_22) | `31f345ca12d9bb3765c162a7a37046b5bb30b7b5237c7aacf17cc8c6af208e82` |
+| センノシド | 2024年7月改訂 | [480866_2354003F2316_2_08](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/480866_2354003F2316_2_08) | `16ba1901f839f465284252c3fa1b3141709042593dfd17d592fe6df8b119d7cf` |
+| レバミピド | 2024年4月改訂 | [180078_2329021F1102_1_01](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/180078_2329021F1102_1_01) | `e5eabead06a77e77588a94ba9a002a041da79423a69f8167253a00b64057c7e8` |
+| イブプロフェン | 2024年10月改訂 | [200022_1149001D1160_1_12](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/200022_1149001D1160_1_12) | `6563483930b35127829905b74d86e42ba597ace985902922b2f30181a36ae2fe` |
+| ジクロフェナクナトリウム | 2024年10月改訂 | [300242_1147700J1057_2_17](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/300242_1147700J1057_2_17) | `94601c65891bc5b1769842df29044ccec2a89e2cdcfbff114bfa187abce9bef8` |
+| リザトリプタン安息香酸塩 | 2024年7月改訂 | [181615_2160006F1026_4_01](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/181615_2160006F1026_4_01) | `c9d4e1dea03bea0786d4556e9717b1092d36ea69cceaa2ef33cde76442b58d55` |
+| チアミン塩化物塩酸塩 | 2023年6月改訂 | [460028_3121400A2230_1_05](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/460028_3121400A2230_1_05) | `e4c14e145f5e626b7f96de21cfcb6f01eaefadfd86649c08990c196159743838` |
+| グルカゴン | 2024年12月改訂 | [252200_2492700R1022_2_05](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/252200_2492700R1022_2_05) | `901481f323ac516e64309de89ad62f55978d0a09ef2373e4cefdd17fb3f6d1c9` |
+| ブロムヘキシン塩酸塩 | 2023年11月改訂 | [480235_2234001F1371_1_02](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/480235_2234001F1371_1_02) | `c028bfbb242b182163c641383b50dffbcec376cbf204a942c4c463920b704094` |
+| デキストロメトルファン臭化水素酸塩水和物 | 2022年6月改訂 | [343018_2223001B1210_2_04](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/343018_2223001B1210_2_04) | `2e4baa98303edb05932002f9cd9c193332e72ccfcf7992fddc6ef65dae87a549` |
+| レベチラセタム | 2024年4月改訂 | [820110_1139402A1025_1_15](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/820110_1139402A1025_1_15) | `b01d51f2e763462d494e488bb6942da38814e8662e3d6f9551425db3c1d55d8f` |
+| トラネキサム酸 | 2023年1月改訂 | [430574_3327002B1027_2_07](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/430574_3327002B1027_2_07) | `c12a5a7a6f81eb94c3daca3c6ca45a979538d7e926c7aef0a7732e4de654ff1d` |
+| アシクロビル | 2023年8月改訂 | [270173_6250401F1236_1_08](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/270173_6250401F1236_1_08) | `9aa2f63fdca216f24f526c5cd835be9e2cea91198c7d695402cc546600874e37` |
+| モサプリドクエン酸塩水和物 | 2026年8月改訂 | [400093_2399010B1034_1_14](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/400093_2399010B1034_1_14) | `95be871ed92e10046259649f4c993e6194ec17f6fb9fa18d8efa3b4412c27d14` |
+| エピナスチン塩酸塩 | 2025年4月改訂 | [650168_4490014F1025_1_13](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/650168_4490014F1025_1_13) | `e9edbd0620ba52e8384e9fb8fcd353faa77984ff4bed4c4270d05d546663eeb9` |
+| Ｌ－カルボシステイン | 2024年5月改訂 | [231099_2233002F1174_2_03](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/231099_2233002F1174_2_03) | `dfa0c605301aba3e7371f7c7037ef723113e19730abc68c1c0adf94be5078667` |
+| 酸化マグネシウム | 2026年9月改訂 | [731040_2344009F1035_7_06](https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/731040_2344009F1035_7_06) | `3db33f55a8b4de51bbb1beabbe8264957301dad74e4d0bcefd0db15ae96a0b70` |

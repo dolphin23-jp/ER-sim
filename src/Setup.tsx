@@ -69,7 +69,7 @@ export function Help({ close }: { close: () => void }) {
           ],
           [
             '薬剤と再評価',
-            '「治療」で薬効分類を選び、「詳細設定」で製剤と適応を選びます。出典は国内の電子添文です。初期表示は一部の成人用量例です。未確認事項・個別判断がある場合は選択が必要です。「経過」のグラフで処置後の測定値を比較できます。',
+            '「治療」で薬剤名や適応を検索するか、薬効分類から選択します。出典は国内の電子添文です。初期表示は一部の成人用量例です。未確認事項・個別判断がある場合は選択が必要です。「経過」の「治療前後を比較」で測定時刻と値を確認できます。',
           ],
           [
             '検査と治療',
@@ -185,7 +185,7 @@ export default function Setup({ replay, last, start, resume, help, warning }: Pr
               <Settings2 size={21} />
               当直の設定
             </h2>
-            <span className="pilot">学習用 v0.3</span>
+            <span className="pilot">学習用 v0.4</span>
           </div>
           {last && (
             <button className="resume" onClick={resume}>

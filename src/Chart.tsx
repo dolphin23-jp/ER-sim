@@ -591,6 +591,61 @@ function Timeline({ ctx, limit }: { ctx: ChartView; limit?: number }) {
   )
 }
 
+function BalanceLog({ ctx }: { ctx: ChartView }) {
+  const record = ctx.patient.balance
+  if (!record) return null
+  const { hours, start } = record
+  const last = hours.at(-1)
+  return (
+    <Section title="時間尿量・輸液・除水">
+      {last ? (
+        <>
+          <p>
+            {stamp(start.at)}〜{stamp(last.at)} の累計（mL）
+          </p>
+          <Pairs
+            rows={[
+              ['輸液', String(last.iv - start.iv)],
+              ['尿量', String(last.urine)],
+              ['除水', String(last.uf - start.uf)],
+            ]}
+          />
+          <Fold title="1時間ごとの記録" badge={<small>{hours.length}件</small>}>
+            <table className="ec-table">
+              <thead>
+                <tr>
+                  <th>終了時刻</th>
+                  <th>輸液</th>
+                  <th>尿量</th>
+                  <th>除水</th>
+                </tr>
+              </thead>
+              <tbody>
+                {hours
+                  .map((h, i) => {
+                    const prev = hours[i - 1] ?? start
+                    return (
+                      <tr key={h.at}>
+                        <td>{stamp(h.at)}</td>
+                        <td>{h.iv - prev.iv}</td>
+                        <td>{h.urine - prev.urine}</td>
+                        <td>{h.uf - prev.uf}</td>
+                      </tr>
+                    )
+                  })
+                  .reverse()}
+              </tbody>
+            </table>
+          </Fold>
+        </>
+      ) : (
+        <p>{stamp(start.at)} 測定開始 ・ 1時間分の記録はまだありません。</p>
+      )}
+      <small>測定開始後の完了した1時間ごとに集計。初回導尿時の貯留尿、飲水、不感蒸泄などは含みません。</small>
+    </Section>
+  )
+}
+
 function Course({ ctx }: { ctx: ChartView }) {
   const p = ctx.patient
   const done = ctx.tasks.filter((t) => t.state === '完了' && t.kind !== 'test' && t.kind !== 'move').reverse()
@@ -617,6 +672,7 @@ function Course({ ctx }: { ctx: ChartView }) {
           </p>
         </Section>
       )}
+      <BalanceLog ctx={ctx} />
       <Trends patient={p} tasks={ctx.tasks} />
       {!!ctx.active.length && (
         <Section title="進行中の依頼">

@@ -1,3 +1,5 @@
+import { DrugSearch } from './DrugSearch'
+import { drugName } from './drugs'
 import { ivFluids, hdFluids, continuousFluid, anticoagulants, ProductReferences } from './chartDrugs'
 import { medicines, categoryChoices, DrugCard, medicationDraft, latestLab } from './chartDrugs'
 import { useRef } from 'react'
@@ -354,6 +356,11 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
             >
               <Infusion ctx={ctx} />
               {options(bedside)}
+              {draft.includes('尿量測定') && (
+                <p className="ec-note">
+                  時間尿量を設定した症例で測定を開始します。導尿は別の指示です。測定記録は経過から確認できます。
+                </p>
+              )}
             </Section>
             <Section
               title={
@@ -376,6 +383,25 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
                   {p.c.past?.Cr != null ? ' （前回 ' + p.c.past.Cr + '）' : ''}
                 </p>
               </div>
+              <DrugSearch
+                disabled={locked}
+                choose={(rx) => {
+                  const key = 'rx.' + rx.group
+                  patch({
+                    ['tx' + rx.group]: '1',
+                    [key]: drugName(rx),
+                    [key + '.dose']: '',
+                    [key + '.review']: '',
+                  })
+                  requestAnimationFrame(() => {
+                    const card = details.current?.querySelector<HTMLElement>('[data-rx="' + rx.group + '"]')
+                    if (!card) return
+                    const fold = card.closest('details')
+                    if (fold) fold.open = true
+                    ;(fold ?? card).scrollIntoView({ block: 'start' })
+                  })
+                }}
+              />
               {options(medicines)}
               <p className="ec-note">
                 分類を選び、詳細設定で薬剤と適応を指定します。電子添文に基づく成人の用量例です。今回の投与・開始のみを依頼します。上限、相互作用、禁忌を網羅せず、実際の診療には使えません。
@@ -422,14 +448,16 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
                     initial
                     badge={<small>{medication(n).dose ? '選択済み' : '要確認'}</small>}
                   >
-                    <DrugCard
-                      ctx={ctx}
-                      rxKey={'rx.' + n}
-                      choices={categoryChoices(n)}
-                      form={form}
-                      patch={patch}
-                      title="薬剤・適応"
-                    />
+                    <div data-rx={n}>
+                      <DrugCard
+                        ctx={ctx}
+                        rxKey={'rx.' + n}
+                        choices={categoryChoices(n)}
+                        form={form}
+                        patch={patch}
+                        title="薬剤・適応"
+                      />
+                    </div>
                   </Fold>
                 ) : (
                   <Fold

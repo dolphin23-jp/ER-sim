@@ -1,3 +1,6 @@
+import { visitsRenal, renalVisits } from './visitsRenal'
+import { visitsTorso } from './visitsTorso'
+import { visitsGeneral } from './visitsGeneral'
 import { extraReports } from './extraReports'
 import { newNeuro } from './newNeuro'
 import { newTrunk } from './newTrunk'
@@ -32,6 +35,9 @@ const frames: Frame[] = [
   ...newNeuro,
   ...newTrunk,
   ...newSystemic,
+  ...visitsRenal,
+  ...visitsTorso,
+  ...visitsGeneral,
 ]
 const backgrounds = [
   '同居家族が車で迎えに来られる。日常生活は自立している。',
@@ -223,7 +229,13 @@ export function makeCase(caseIndex: number, seed: number, presentation?: number)
 export const cases: CaseData[] = frames.map((f) => assemble(f, 0))
 
 // 腎臓モードでは腎後性・代謝性の鑑別、腎機能低下を伴う低血糖も経験できる。
-const renalDiagnoses = new Set([...renal.map((frame) => frame.dx), '急性腎盂腎炎'])
+const renalDiagnoses = new Set([
+  ...renal.map((frame) => frame.dx),
+  ...renalVisits,
+  'リチウム中毒疑い',
+  '長時間臥床による圧迫性筋障害',
+  '急性腎盂腎炎',
+])
 export function renalCase(c: CaseData): boolean {
   return renalDiagnoses.has(c.dx) || renalExtension.has(c.dx) || kidneyTopics.has(c.dx)
 }

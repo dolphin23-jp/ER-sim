@@ -1,6 +1,6 @@
 import { useState, useLayoutEffect, useRef } from 'react'
 import { Search, Eye, EyeOff, Shuffle, Check } from 'lucide-react'
-import { topics } from './topics'
+import { topics, priorCaseCount } from './topics'
 import { cases } from './cases'
 import { layersFor } from './presentations'
 import type { Config } from './model'
@@ -17,7 +17,11 @@ export function Library({ config, patch }: { config: Config; patch: (row: Partia
     const text = simplify(query)
     return records.filter(
       ({ c, id }) =>
-        (theme === 'new' ? id >= 310 : !topic || topic.ids.includes(id + 1)) &&
+        (theme === 'new'
+          ? id >= priorCaseCount
+          : theme === 'v3'
+            ? id >= 310 && id < priorCaseCount
+            : !topic || topic.ids.includes(id + 1)) &&
         (route === '全経路' || c.route === route) &&
         simplify(String(id + 1).padStart(3, '0') + c.chief + (answers ? c.dx : '')).includes(text),
     )
@@ -78,7 +82,10 @@ export function Library({ config, patch }: { config: Config; patch: (row: Partia
           onChange={(e) => refresh('', '全経路', answers, e.target.value)}
         >
           <option value="">すべての症例</option>
-          <option value="new">新着症例（311〜{cases.length}）</option>
+          <option value="new">
+            新着症例（{priorCaseCount + 1}〜{cases.length}）
+          </option>
+          <option value="v3">v0.3 追加分（311〜556）</option>
           {topics.map((t) => (
             <option key={t.name} value={t.name}>
               {t.name}（{t.ids.length}例）

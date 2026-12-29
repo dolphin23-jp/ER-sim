@@ -44,6 +44,7 @@ export const tests = [
 export const treatments = [
   'バイタル再測定',
   'モニター',
+  '尿量測定',
   '導尿',
   '体表冷却',
   '保温',
@@ -72,6 +73,13 @@ export const treatments = [
   '抗血栓薬',
   '消化管治療薬',
   '鎮痙薬',
+  '血管拡張薬',
+  '降圧薬',
+  '不整脈治療薬',
+  '抗ウイルス薬',
+  '鎮咳・去痰薬',
+  'ビタミン補充',
+  '止血薬',
 ]
 export const consults = [
   '外科当直',

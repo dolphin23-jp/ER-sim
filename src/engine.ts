@@ -1,3 +1,6 @@
+import { balanceDue, readBalance, startBalance } from './balance'
+import { delivered, ivVolume, exposure } from './physiology'
+export { ivVolume } from './physiology'
 import { panels, samplingProcedures, targetedTests } from './catalog'
 import { cases, makeCase, caseReport, consultMatches, renalCase } from './cases'
 import { layersFor } from './presentations'
@@ -52,7 +55,15 @@ function notify(s: Sim, p: Patient, text: string, urgent = false, stop = urgent)
   }
 }
 function measure(s: Sim, p: Patient, source: string) {
-  p.readings.unshift({ at: s.now, source, v: { ...p.v }, oxygen: p.oxygen })
+  // Sample the curve at the actual measurement, without advancing a disease
+  // stage or replacing the last state used by scheduled change notifications.
+  let v = p.v
+  if (s.now > p.arrival && !isClosed(p)) {
+    const observation = { ...p }
+    evaluate(observation, s.now, s.tasks, delivered(p, s.now))
+    v = observation.v
+  }
+  p.readings.unshift({ at: s.now, source, v: { ...v }, oxygen: p.oxygen })
   if (p.readings.length > 300) p.readings.length = 300
 }
 function pick(s: Sim) {
@@ -307,7 +318,8 @@ function duration(t: Task) {
   if (t.kind === 'exam') return t.name === '基本診察' ? 180 : 55
   if (t.kind === 'consult') return 150
   if (t.kind === 'transfer') return 420
-  if (t.drugId === 'epinephrine' || t.drugId === 'glucose') return 45
+  if (t.drugId === 'epinephrine' || t.drugId === 'glucose' || t.drugId === 'glucagon') return 45
+  if (t.drugId === 'verapamil') return 300
   if (t.kind === 'test' && samplingProcedures.includes(t.name)) return t.name === '髄液検査' ? 1200 : 900
   if (t.kind === 'test' && t.name === '眼圧測定') return 300
   if (t.name === '透析') return 180
@@ -406,13 +418,29 @@ function begin(s: Sim, p: Patient, t: Task) {
   if (img[t.name]) p.place = img[t.name]
   if (t.kind === 'test') {
     t.sample = s.now
-    if (t.name === '内因性インスリン' && p.c.results[t.name]) {
+    if (t.name === 'イオン化Ca' && /過換気による/.test(p.c.dx)) {
+      const ph = snapshot(s, p, '血液ガス').pH
+      t.result = (1.02 + Math.max(0, 7.56 - ph) * 0.65).toFixed(2) + ' mmol/L。'
+    }
+    if (
+      t.name === 'エコー' &&
+      /尿閉|腎後性急性腎障害/.test(p.c.dx) &&
+      !caseReport(p.c, t.name, t.detail)?.includes('未収載') &&
+      s.tasks.some((a) => a.pid === p.id && a.name === '導尿' && a.state === '完了' && a.end! + 300 <= s.now)
+    ) {
+      t.result =
+        '膀胱内の尿は少量。導尿後のため閉塞前の残尿量は判定できない。' +
+        (p.c.dx === '腎後性急性腎障害' ? '腎盂拡張は残存。' : '')
+    }
+    if (t.name === '内因性インスリン' && p.c.results[t.name] && p.c.labs.血糖 < 70) {
       const glucose = sampleLabs(p, s.now, s.tasks, ['血糖'], delivered(p, s.now)).血糖
       if (glucose >= 70)
         t.result =
           '今回の検体採取時は低血糖を認めず。低血糖発作中のインスリン分泌はこの検体では判断できません。'
     }
-    if (t.name === '心電図' && /高カリウム/.test(p.c.dx)) {
+    if (t.name === '心電図' && exposure(p, s.now, s.tasks).converted)
+      t.result = '洞調律。規則的な狭いQRSの頻拍は消失。'
+    if (t.name === '心電図' && /高カリウム|高K血症/.test(p.c.dx) && !/偽性/.test(p.c.dx)) {
       const k = sampleLabs(p, s.now, s.tasks, ['K'], delivered(p, s.now)).K
       if (k < 5.8)
         t.result = '前回懸念された尖鋭なT波は目立たず、QRS幅の延長なし。血清Kの評価には再検が必要。'
@@ -441,9 +469,6 @@ function begin(s: Sim, p: Patient, t: Task) {
       }
     }
   }
-}
-function delivered(p: Patient, now: number) {
-  return (p.ivTotal ?? 0) + ivVolume(p, now)
 }
 function snapshot(s: Sim, p: Patient, name: string) {
   return sampleLabs(p, s.now, s.tasks, panels[name] ?? [], delivered(p, s.now))
@@ -525,6 +550,11 @@ function finishTask(s: Sim, p: Patient, t: Task) {
     if (amount && rate)
       startInfusion(s, p, t.detail?.match(/輸液製剤 ([^／]+)/)?.[1]?.trim() || '輸液', amount, rate)
   }
+  if (t.name === '尿量測定') {
+    t.result = startBalance(p, s.now)
+    notify(s, p, t.result)
+    return
+  }
   if (t.name === 'モニター') {
     p.monitor = true
     p.nextMonitor = s.now + 60
@@ -575,7 +605,7 @@ function course(s: Sim, p: Patient) {
     v.spo2 < old.spo2 - 2 ||
     v.sbp < old.sbp - 12 ||
     v.gcs < old.gcs ||
-    (r.rebound && previous !== p.reassessment)
+    (r.rebound && !previous?.includes('冷汗が再び'))
   const change =
     worse ||
     p.reassessment !== (previous ?? '') ||
@@ -624,6 +654,7 @@ function events(s: Sim) {
       p.nextCall ?? 0,
       p.morning ?? 0,
       ivDeadline(p),
+      balanceDue(p),
       p.callAfter ?? 0,
       p.nextRead ?? 0,
     )
@@ -662,6 +693,10 @@ function process(s: Sim) {
         delete p.deferredIV
         startInfusion(s, p, f.輸液製剤 || '病棟輸液', parseInt(f.輸液量), parseInt(f.速度))
       } else notify(s, p, '輸液が終了しました')
+    }
+    if (balanceDue(p) === s.now) {
+      const text = readBalance(p, s.now, s.tasks)
+      if (text) record(s, p, text)
     }
     wardCall(s, p)
     if (p.recheck && p.recheck <= s.now) {
@@ -768,6 +803,11 @@ export function act(s: Sim, a: Action): string {
     let count = 0
     const batch = s.seq
     for (const item of a.items) {
+      if (
+        item.drugId === 'glucagon' &&
+        s.tasks.some((t) => t.pid === p.id && t.drugId === 'glucagon' && t.state !== '取消')
+      )
+        continue
       if (
         item.name === '透析' &&
         (p.renalSession || s.tasks.some((t) => t.pid === p.id && t.name === '透析' && pending(t)))
@@ -893,25 +933,16 @@ export function act(s: Sim, a: Action): string {
   return ''
 }
 
-/** Current bag only, calculated at the time of observation so a pause cannot add fluid. */
-export function ivVolume(p: Patient, now: number) {
-  const iv = p.iv
-  return iv
-    ? Math.min(
-        iv.amount,
-        Math.floor((Math.max(0, Math.min(iv.stopped ?? now, now) - iv.started) * iv.rate) / 3600),
-      )
-    : 0
-}
-
 function endInfusion(s: Sim, p: Patient) {
   if (!p.iv || p.iv.stopped !== undefined) return
   p.iv.stopped = s.now
+  if (/ブドウ糖/.test(p.iv.product) && p.c.labs.血糖 < 70) schedule(p, s.now, [10, 20, 30, 40, 50, 60])
   record(s, p, p.iv.product + ' 終了 ・ ' + ivVolume(p, s.now) + ' mL')
 }
 function startInfusion(s: Sim, p: Patient, product: string, amount: number, rate: number) {
   if (!(amount > 0 && rate > 0)) return
   endInfusion(s, p)
+  if (p.iv) (p.ivPrevious ??= []).push(p.iv)
   p.ivTotal = (p.ivTotal ?? 0) + ivVolume(p, s.now)
   p.iv = { amount, rate, started: s.now, product }
   const mins = (amount * 60) / rate
