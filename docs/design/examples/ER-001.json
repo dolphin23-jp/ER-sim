@@ -1,0 +1,42 @@
+{
+  "version": "0.1", "review": "design-only",
+  "caseId": "ER-001", "episodeId": "EP-001",
+  "shift": {"season": "冬", "weekday": "土", "start": "17:00", "asOfSec": 20160},
+  "presentation": {
+    "age": 76, "sex": "女性", "arrivalSec": 18540, "mode": "救急搬送", "room": "処置室 2",
+    "chief": "発熱・腹痛", "summary": "今夕から発熱と腹痛。", "history": "高血圧症。"
+  },
+  "observations": [
+    {"source": "救急隊", "observedSec": 18120, "reportedSec": 18300,
+     "values": {"sbp_mmHg": 110, "dbp_mmHg": 68}},
+    {"source": "来院時", "observedSec": 18540, "reportedSec": 18540,
+     "values": {"sbp_mmHg": 112, "dbp_mmHg": 68}},
+    {"source": "過去カルテ", "observedSec": -7757280, "reportedSec": 18540,
+     "values": {"Cr_mg_dL": 1.15, "BUN_mg_dL": 18, "K_mEq_L": 4.2, "Na_mEq_L": 140}},
+    {"source": "看護師", "observedSec": 19920, "reportedSec": 19920,
+     "values": {"sbp_mmHg": 114, "dbp_mmHg": 70, "hr_bpm": 98, "rr_per_min": 20, "spo2_pct": 96, "oxygen": "室内気", "temp_C": 38.3, "consciousness": "清明"}},
+    {"source": "検査室", "observedSec": 18720, "reportedSec": 20040,
+     "values": {"Cr_mg_dL": 1.84, "BUN_mg_dL": 32, "K_mEq_L": 4.4, "Na_mEq_L": 136}}
+  ],
+  "tasks": [
+    {"requestedSec": 19680, "name": "腹部CT", "waitingFor": "技師待ち。CT室は空き、放射線技師はMRI対応中。"}
+  ],
+  "hidden": {
+    "courseRef": "prototype/flank-pain-v1",
+    "findings": [
+      {"action": "ask.pain", "source": "本人", "answer": "右の側腹部を指している。"},
+      {"action": "ask.urination", "source": "本人", "answer": "昨日から排尿時に違和感がある。"},
+      {"action": "ask.support", "source": "本人", "answer": "独居。近くに住む娘と連絡が取れる。"},
+      {"action": "check.meds", "source": "お薬手帳", "answer": "降圧薬Aの記載あり。"},
+      {"action": "ask.allergy", "source": "本人", "answer": "本人の記憶では薬剤での発疹歴なし。"},
+      {"action": "exam.basic", "source": "診察", "answer": "意識清明。右側腹部に圧痛。呼吸音に明らかな左右差なし。"},
+      {"action": "exam.cva", "source": "診察", "answer": "右で陽性、左で陰性。"},
+      {"action": "exam.murphy", "source": "診察", "answer": "陰性。"}
+    ],
+    "branches": {
+      "一般病棟": "入室後も当直医が担当し、照会中の持参薬や未報告結果を翌朝へ引き継ぐ。",
+      "ユニット": "入室と受諾の両方が成立したら担当を移管する。"
+    },
+    "review": "CTを待つ間の再評価と、腎機能の推移について当時把握できた情報を振り返る。"
+  }
+}

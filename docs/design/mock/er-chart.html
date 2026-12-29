@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ER-sim　当直カルテ｜操作見本</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans CJK JP",sans-serif;color:#142e42;background:#eef3f6;font-size:15px;--ink:#15364b;--blue:#135baf;--tea:#087363;--line:#d6e1e6;--soft:#eff5f9;--muted:#486579;--warm:#884807}
+*{box-sizing:border-box}
+body{margin:0;line-height:1.58;overflow-anchor:none}
+b,strong,h1,h2,h3{font-weight:700}
+button,input,select{font:inherit;color:inherit;accent-color:#125baf}
+button,select{background:white;min-height:44px;border:1px solid #cddbe4;border-radius:9px;padding:8px 13px;cursor:pointer;line-height:1.4}
+button{font-weight:600;color:var(--blue)}
+button:active{transform:translateY(1px)}
+button:hover,select:hover{background:#f1f7fe}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #4687de;outline-offset:2px}
+nav,header,.row,.tools,.brand,.between,.tagline,.patients,.actions,.vital,.btns{display:flex;gap:10px;align-items:center}
+h1,h2,h3,p{margin:0}
+h1{font-size:21px;letter-spacing:-.03em}
+h2{font-size:17px}
+h3{font-size:15px}
+small,.small{font-size:13px;color:var(--muted)}
+.top{background:#102f43;color:#fff}
+header{max-width:1320px;margin:auto;justify-content:space-between;padding:13px 24px;flex-wrap:wrap}
+.brand{font:700 21px/1 system-ui;letter-spacing:-.04em}
+.brand small{border-left:1px solid #627f92;margin-left:5px;padding:2px 0 2px 16px;color:#dbe7f1;font-size:14px;font-weight:500;letter-spacing:.04em}
+.logo{background:#53d6bc;border-radius:9px;padding:4px}
+header .row{font-variant-numeric:tabular-nums}
+header .row small{color:#bacdd7}
+header button{min-height:40px;padding:7px 12px;font-size:13px;background:#20485d;border-color:#436177;color:white}
+header button:hover{background:#2c576b}
+main{display:grid;grid-template-columns:232px minmax(0,1fr);max-width:1320px;margin:0 auto;gap:18px;align-items:start;padding:22px 24px 10px}
+aside{position:sticky;top:18px}
+.between{justify-content:space-between;flex-wrap:wrap}
+.patients{flex-direction:column;align-items:stretch;margin:13px 0 22px;gap:9px}
+.patient{display:grid;gap:4px;padding:14px;text-align:left;box-shadow:0 2px 4px #19395205;color:var(--ink)}
+.patient[aria-pressed=true]{border:2px solid var(--blue);padding:13px;background:#f6fbff;box-shadow:0 2px 8px #234e8f12}
+.patient .who{font-size:16px;font-weight:700}
+.patient small{font-weight:400}
+.patient strong{font-size:13px;color:var(--blue)}
+.badge{font-size:12px;border-radius:5px;display:inline-flex;gap:4px;align-items:center;min-height:24px;padding:2px 7px;color:#076454;background:#ddf4ed;font-weight:600}
+.badge.warn,.warn{color:var(--warm);background:#fff0d2}
+.badge.blue{color:#18538f;background:#e2efff}
+.summary{padding:18px 20px;background:white;border:1px solid var(--line);border-radius:14px 14px 0 0}
+.tagline{font-size:13px;font-weight:600;color:var(--muted);flex-wrap:wrap}
+.summary h1{margin:4px 0 5px;line-height:1.5}
+.section-title{padding:0 0 8px}
+.vitals{display:grid;grid-template-columns:1.3fr repeat(5,1fr);padding:12px 0;margin:12px 0 0;border-top:1px solid #e2eaef}
+.vital{flex-direction:column;align-items:start;gap:0;border-left:1px solid #dce6eb;padding:0 12px}
+.vital:first-child{border:none;padding-left:0}
+.vital span{font-size:12px;color:var(--muted);font-weight:500;white-space:nowrap}
+.vital b{font:650 23px/1.4 system-ui;font-variant-numeric:tabular-nums}
+.vital i{font-size:12px;color:var(--muted);font-style:normal}
+nav{gap:4px;display:grid;grid-template-columns:repeat(5,1fr);background:#fff;border:1px solid var(--line);border-top:none;padding:0 10px;position:sticky;top:0;z-index:2;box-shadow:0 5px 10px #1b374306}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;font-size:14px;color:var(--muted);padding:12px 2px;white-space:nowrap}
+nav button[aria-pressed=true]{border-color:var(--blue);color:var(--blue)}
+.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.actions button{padding:9px 4px}
+.card{border-radius:12px;background:white;border:1px solid var(--line);padding:17px 19px;min-width:0}
+.card h2{margin-bottom:9px}
+.stack{display:grid;gap:13px;min-width:0}
+.columns{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;align-items:start}
+.sheet{padding:15px 0 4px}
+.btns{flex-wrap:wrap;gap:7px}
+.btns button{font-size:14px}
+.btns button.active,button.chosen{background:#e9f3ff;border-color:#4588c9}
+.primary,.actions .primary{background:#155caf;color:white;border-color:#155caf}
+.primary:hover{background:#104e9b}
+.callout{font-size:13px;padding:10px 13px;background:#edf5fb;color:#214f73;border-radius:8px;line-height:1.7}
+.callout.alert{background:#fff5dd;color:#78460e}
+.callout.ok{background:#e5f6f1;color:#095d52}
+dl{margin:0}
+dl>div{display:grid;grid-template-columns:7em 1fr;gap:8px;padding:10px 0;border-bottom:1px solid #e5edf2}
+dl>div:last-child,li:last-child{border:0}
+dt{color:var(--muted);font-size:14px}
+dd{margin:0;min-width:0}
+ul{list-style:none;margin:0;padding:0}
+li{padding:10px 0;border-bottom:1px solid #e1eaef}
+ol{padding-left:1.35em;margin:0}
+small.time{font-variant-numeric:tabular-nums;color:var(--blue);font-weight:600;white-space:nowrap}
+.flow li{display:grid;grid-template-columns:47px 1fr;gap:7px;font-size:14px;align-items:baseline}
+.btns .quiet,.quiet{border:none;background:none;text-decoration:underline;text-underline-offset:3px;font-size:13px;font-weight:500;min-width:44px;padding:4px}
+label.pair{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;padding:6px 0}
+select{max-width:100%;min-width:0;flex:1;width:auto;background:#fff;color:var(--ink);font-size:16px}
+.pair>span{flex:0 0 8em;font-size:14px}
+.check{display:flex;align-items:center;gap:9px;min-height:44px;cursor:pointer;font-size:14px}
+.check input{width:19px;height:19px;margin:0;flex:none}
+.checks{display:grid;grid-template-columns:1fr 1fr;column-gap:7px}
+details{border-top:1px solid var(--line);padding:4px 0}
+summary{min-height:44px;cursor:pointer;color:var(--blue);padding:10px 0;font-weight:600}
+.mono{font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;border-bottom:1px solid var(--line);padding:12px 6px}
+td:first-child{font-weight:600}
+td small{display:block}
+th{font-size:13px;font-weight:500;color:var(--muted);background:#f2f6f9}
+td.hot{color:#ad4c14;font-weight:700}
+.rule{font-size:12px;display:flex;align-items:center;gap:8px;color:#567281;padding:4px}
+.desk{padding:12px;background:#e3edf2;border-radius:10px;color:#27536a;font-size:13px;margin-top:12px}
+footer{text-align:center;color:#557080;font-size:12px;padding:12px 12px 26px}
+.hint{font-size:13px;color:var(--muted)}
+[hidden]{display:none!important}
+.wrap{flex-wrap:wrap}
+.toolsmobile{display:none}
+@media(min-width:1130px){#body{min-height:360px}.cockpit{display:grid;grid-template-columns:minmax(0,1fr) 238px;gap:14px;align-items:start}.cockpit .long{grid-column:1/-1}.cockpit .actions{grid-template-columns:1fr}.cockpit .toolbar{position:sticky;top:66px}}
+@media(max-width:1129px){.toolbar{position:sticky;bottom:0;background:#eef3f6ef;padding:9px 0 max(9px,env(safe-area-inset-bottom));z-index:1}.toolbar .desk{display:none}.toolbar{margin-top:6px}}
+@media(max-width:940px){main{grid-template-columns:190px minmax(0,1fr);gap:12px;padding:15px 12px}.columns{grid-template-columns:1fr}.vital{padding:0 8px}.vital b{font-size:20px}.card{padding:15px}.patient .who{font-size:15px}}
+@media(max-width:760px){main{display:block;padding:10px}aside{position:static}header{padding:8px 12px;gap:5px}.brand{font-size:18px;gap:7px}.brand small{font-size:12px;padding-left:7px}.logo{width:26px;height:26px}.patients{display:grid;grid-template-columns:1fr 1fr;margin:0 0 10px;gap:8px}aside .between,aside .desk,aside .hint,.patient .location{display:none}.patient small{font-size:12px}.patient{padding:10px 11px;gap:3px}.patient[aria-pressed=true]{padding:9px 10px}.patient strong{font-size:12px}.patient .who{font-size:14px}.summary{padding:13px}.summary h1{font-size:19px}.vital{padding:0 6px}.vital b{font-size:18px}.vital span,.vital i{font-size:11px}header .row small{display:none}nav{padding:0 5px;gap:0}nav button{font-size:13px}.sheet{padding-top:10px}.stack{gap:10px}.actions button{font-size:14px}.toolbar{padding-top:7px}.tools{gap:7px}dd,dt{font-size:14px}dl>div{grid-template-columns:5.6em 1fr}.card{padding:13px}.small{font-size:12px}.pair>span{flex-basis:7em}.patient .badge{display:none}.toolsmobile{display:block;font-size:12px;color:var(--secondary);padding:0 0 9px}.vitals{grid-template-columns:1.4fr repeat(4,1fr);margin-top:9px;padding:9px 0}.vital:last-child{display:none}.row{gap:7px}.lineup{gap:8px}}
+@media(max-width:480px){.pair{flex-direction:column;align-items:stretch!important}.pair>span{flex:1}.check{font-size:13px}.brand small{display:none}button{padding-inline:9px}th,td{font-size:13px;padding:11px 4px}.vital b{font-size:17px}.actions{gap:5px}}
+@media(max-width:365px){.vital b{font-size:15px}.vital{padding:0 4px}.summary{padding:11px}.actions button{font-size:13px}.card{padding:11px}nav button{font-size:12px}.check{font-size:12px}.tagline{gap:6px}.checks{grid-template-columns:1fr}main{padding:7px}.patient small{font-size:11px}}
+.pinned{position:sticky;top:0;z-index:3}
+.mini{display:none;background:#183f54;color:white;font-size:13px;padding:5px 10px;font-weight:600}
+.pinned.stuck .mini{display:block}
+#nav{position:static}
+@media(min-width:1130px){.cockpit .toolbar{top:95px;padding-top:15px}}
+@media(max-width:760px){.toolbar{background:#eef3f6}.mini{font-size:12px}}
+</style>
+<body>
+<div class="top"><header>
+<div class="brand"><svg class="logo" viewBox="0 0 24 24" width="31" height="31" aria-hidden="true"><path d="M1 12h6l3-8 5 16 3-8h5" stroke="#123c4d" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>ER-sim <small>一般内科　当直カルテ</small></div>
+<div class="row"><small>冬の土曜</small><b>22:36</b><span class="badge">操作見本</span><button id="reset">初期化</button></div>
+</header></div>
+<main>
+<aside><div class="between"><h2>担当患者</h2><small>2人</small></div><div class="patients" id="patients"></div><div class="hint">同時対応の見本</div><div class="desk">患者を切り替えても、選択中の検査と入院指示は患者ごとに保持します。</div></aside>
+<div id="chart"><div id="identity"></div><div class="pinned"><div class="mini" id="mini"></div><nav id="nav" aria-label="カルテの表示"></nav></div>
+<div class="cockpit"><div class="sheet stack" id="body"></div><div class="toolbar"><div class="actions" id="actions"></div><div class="desk">この画面では時刻を固定しています。選択結果はこのページを閉じると消えます。</div></div></div>
+</div></main>
+<footer>ER-sim　／　架空症例を使った操作見本。実際の診療には使用できません。</footer>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const data=[
+ {id:'ER-001',age:'76歳 女性',chief:'発熱・腹痛',room:'処置室 2',visit:'22:09 救急搬送',vital:['114/70','98','20','96','38.3','清明'],measured:'22:32',reason:'今夕から発熱と腹痛。救急隊の接触は22:02、血圧110/68 mmHg。',history:'高血圧症。90日前のCr 1.15 mg/dL。',tasks:['腹部CTは技師待ち。放射線技師はMRIに対応中。','持参薬とアレルギー情報を確認する。'],ask:[['痛みの部位','右の側腹部を指している。'],['排尿時の症状','昨日から排尿時に違和感がある。'],['生活・家族','独居。近くに住む娘と連絡が取れる。'],['持参薬','お薬手帳を確認。降圧薬Aの記載あり。'],['アレルギー','本人の記憶では薬剤での発疹歴なし。']],exam:[['基本診察','意識清明。右側腹部に圧痛。呼吸音に明らかな左右差なし。'],['CVA叩打痛','右で陽性、左で陰性。'],['Murphy徴候','陰性。']],lab:[['Cr','1.84','1.15','mg/dL'],['BUN','32','18','mg/dL'],['K','4.4','4.2','mEq/L'],['Na','136','140','mEq/L']],timeline:[['22:34','採血結果が到着（22:12採取）'],['22:32','バイタルを再測定'],['22:28','腹部CTを依頼。技師待ち'],['22:12','採血を実施'],['22:09','処置室2に到着。血圧112/68 mmHg'],['22:05','救急隊から搬送予告']]},
+ {id:'ER-002',age:'34歳 男性',chief:'発熱・咽頭痛',room:'診察室 1',visit:'22:21 徒歩来院',vital:['122/76','82','16','98','37.8','清明'],measured:'22:23',reason:'受付で「昨日から喉が痛い」と申告。',history:'院内の受診記録なし。',tasks:['初回診察待ち。','帰宅手段を確認する。'],ask:[['症状の経過','昨夜から咽頭痛。今朝から発熱。'],['飲水','水分は摂れている。'],['生活・家族','同居家族が迎えに来られる。'],['持参薬','本人によると定期内服なし。'],['アレルギー','本人によると既知の薬剤アレルギーなし。']],exam:[['基本診察','意識清明。会話可能で呼吸は穏やか。'],['咽頭の詳細','軽い発赤。明らかな左右差は認めない。'],['頸部リンパ節','明らかな圧痛なし。']],lab:[],timeline:[['22:23','受付でバイタル測定'],['22:21','徒歩来院・受付']]}]
+const tabs=['要約','問診・診察','検査','経過','診断']
+const init=()=>({pendingTests:false,page:0,known:[],history:[],seen:false,diagnoses:[],draft:[],orders:[],values:{},saved:{},review:false,message:''})
+let states=data.map(init),i=0,p,s
+const badge=(a,t='')=>'<span class="badge '+t+'">'+a+'</span>'
+const btn=(a,label,c='',disabled=false)=>'<button data-act="'+a+'" class="'+c+'" '+(disabled?'disabled':'')+'>'+label+'</button>'
+const box=(title,content)=>'<section class="card"><h2>'+title+'</h2>'+content+'</section>'
+const call=(text,type='')=>'<div class="callout '+type+'">'+text+'</div>'
+const list=a=>'<ul>'+a.map(x=>'<li>'+x+'</li>').join('')+'</ul>'
+const pairs=a=>'<dl>'+a.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>'
+const flow=()=>'<ul class="flow">'+s.history.map(x=>['操作',x]).concat(p.timeline).map(([t,d])=>'<li><small class="time">'+t+'</small><span>'+d+'</span></li>').join('')+'</ul>'
+function choose(key,label,options,empty='未選択'){
+ return '<label class="pair"><span>'+label+'</span><select data-val="'+key+'"><option value="">'+empty+'</option>'+options.map(x=>'<option '+(s.values[key]===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'
+}
+function taskList(){
+ const open=[]
+ if(!i){
+  open.push(p.tasks[0])
+  if(!s.known.includes(3)||!s.known.includes(4))open.push(p.tasks[1])
+ }else{
+  if(!s.known.includes(5))open.push(p.tasks[0])
+  if(!s.values.transport||s.values.transport==='調整中')open.push(s.known.includes(2)?'家族の迎えが可能。帰宅手段を決める。':p.tasks[1])
+ }
+ return open.concat(s.orders.map(x=>x+'　手配済み'))
+}
+function overview(){
+ return '<div class="columns"><div class="stack">'+box('初期情報',pairs([['情報源',i?'受付':'救急隊'],['主訴・経過',p.reason],['過去カルテ',p.history],...s.known.map(k=>[...p.ask,...p.exam][k])])+'<div class="btns">'+btn('tab1','問診・診察を開く')+'</div>')+'</div><div class="stack">'+box('確認事項',(!i&&!s.seen?'<div class="between">'+badge('採血結果 1件','warn')+btn('tab2','結果を確認','quiet')+'</div>':'')+(taskList().length?list(taskList()):'<p>現在の確認事項はありません。</p>'))+box('直近の経過',flow())+'</div></div>'
+}
+function inspect(){
+ return [p.ask,p.exam].map((a,j)=>box(j?'身体診察':'追加問診','<div class="btns">'+a.map(([k],l)=>{const n=l+(j?p.ask.length:0);return btn('ask'+n,(s.known.includes(n)?'✓ ':'')+k,s.known.includes(n)?'chosen':'',s.known.includes(n))}).join('')+'</div>'+pairs(a.filter((_,l)=>s.known.includes(l+(j?p.ask.length:0)))))).join('')+call('未選択の項目は未評価です。この操作見本は所見をすぐに表示します。')
+}
+function labs(){
+ const r=p.lab.length?'<div class="between"><small>22:12 採取 → 22:34 報告</small>'+badge(s.seen?'確認済み':'未確認',s.seen?'':'warn')+'</div><table><thead><tr><th>検査</th><th>今回</th><th>90日前</th></tr></thead><tbody>'+p.lab.map(([k,a,b,u],j)=>'<tr><td>'+k+'<small>'+u+'</small></td><td class="'+(j<2?'hot':'')+'">'+a+'</td><td>'+b+'</td></tr>').join('')+'</tbody></table><br>'+btn('seen',s.seen?'確認済み':'確認済みにする','',s.seen):'<p>報告された結果はありません。</p>'
+ return box('血液検査',r)+(!i?box('画像・心電図',call('腹部CT　検査室は空き。放射線技師はMRIに対応中です。','alert')):'')+box('新しい指示',s.orders.length?list(s.orders.map(x=>x+'　手配済み')):'未発行')
+}
+function diagnoses(){
+ return box('診断リスト',s.diagnoses.length?list(s.diagnoses.map(([n,r,t],j)=>'<div class="between"><div><b>'+n+'</b>　'+badge(r,'blue')+' '+badge(t)+'</div>'+btn('del'+j,'取消','quiet')+'</div>')):'未登録')+box('病名を追加',choose('name','病名',['腹痛','発熱','咽頭痛','急性咽頭炎','急性腎盂腎炎','急性腎障害','尿管結石','胆嚢炎','高血圧症','慢性腎臓病'])+choose('role','区分',['主病','副病','鑑別','併存'])+choose('certainty','状態',['確定','疑い','R/O','除外済み'])+btn('register','リストに追加','primary'))
+}
+const sets={'腹痛':['血算','生化学','尿定性・沈渣'],'胸痛':['血算','生化学','心電図'],'発熱':['血算','生化学','炎症反応']}
+const items=[...new Set([...Object.values(sets).flat(),'血液ガス','胸部X線','末梢ルート確保','心電図モニター','外科当直に相談','泌尿器科に相談'])]
+function orders(){
+ const v=s.values
+ const reviewed=s.known.includes(4)
+ const checks='<div class="checks">'+items.map((x,n)=>'<label class="check"><input type="checkbox" data-item="'+n+'" '+(s.draft.includes(x)?'checked':'')+'>'+x+'</label>').join('')+'</div>'
+ return box('検査・処置・相談','<div class="small">セットで候補を追加し、不要な項目を外せます。</div><div class="btns" style="margin:12px 0">'+Object.keys(sets).map((x,n)=>btn('set'+n,x+'セット')).join('')+'</div>'+checks)+
+ box('薬剤・血液浄化の入力例',call('アレルギー　'+(reviewed?p.ask[4][1]:'未確認'),'alert')+
+ '<details data-detail="rx" '+(v.rx?'open':'')+'><summary>薬剤の候補と腎機能</summary>'+choose('drug','製剤',['腎機能依存薬 A（架空）','試験用製剤 B（架空）'])+
+ (v.drug?.includes(' A')?call(!i?'要確認　Crの経過・体重・尿量・透析歴を確認するまで用量は未入力です。':'要確認　腎機能の情報がありません。','alert'):v.drug?call('自動入力の表示例　仮想規格B・標準条件。','ok'):'')+
+ '<p class="small">薬剤マスターの監修前のため実薬・実用量の発行対象外です。</p></details>'+
+ '<details data-detail="dialysis" '+(v.dialysis?'open':'')+'><summary>透析導入・条件の入力欄</summary>'+choose('mode','方式',['HD','HDF','CHDF'])+
+ choose('access','アクセス',['既存AVF','既存AVG','透析カテーテル','確認中'])+
+ (v.mode?pairs([['共通','開始時刻・血流量・除水目標・抗凝固・観察'],['方式別',v.mode==='CHDF'?'透析液・補液・濾過流量、希釈方式':'膜・膜面積・透析液流量'+(v.mode==='HDF'?'・補液方式':'')]]):'')+
+ '<p class="small">方式別の項目例です。透析開始後の管理は対象外です。</p></details>')+
+ box('オーダーの確認　'+s.draft.length+'件',call(p.id+'　'+(s.draft.join('、')||'選択なし'))+
+ (!i&&s.draft.some(x=>['血算','生化学'].includes(x))?call('22:12に採血済みです。今回の指示は再検として扱います。','alert'):'')+
+ choose('priority','優先度',['通常','至急'],'通常')+choose('when','予定',['今すぐ','23:00','翌 06:00'],'今すぐ')+
+ '<div class="btns">'+btn('send','選択項目を確定','primary',!s.draft.length)+btn('clear','選択を解除','quiet')+'</div>')
+}
+const ward=[
+ ['unit','入院先',['一般病棟','HCU','ICU']],['department','担当科',['一般内科','腎臓内科','泌尿器科','外科']],
+ ['rest','安静度',['介助下で移動','ベッド上','制限なし']],['food','食事',['絶食','常食','治療食']],['water','飲水',['可','制限あり','禁止']],
+ ['observation','観察',['定時バイタル','連続モニター併用','個別指示を参照']],['urine','尿量',['毎回測定','時間ごとに測定','追加指示なし']],
+ ['infusion','点滴',['新規オーダー参照','ER指示を継続','なし']],['meds','持参薬',['継続','休薬','照会中','対象外']],
+ ['alert','コール条件',['意識状態の変化','呼吸状態の変化','尿量の変化','個別条件を参照']],['caller','連絡先',['当直医','ユニット担当医']],
+ ['recheck','再診察',['23:00','翌 00:00','翌 03:00','翌 06:00']],['morning','翌朝検査',['採血','採血と尿検査','追加指示なし']],
+ ['next','申し送り',['未報告の検査','薬歴の再確認','家族への連絡','再評価後の方針']]]
+const home=[['rxhome','処方',['帰宅処方を参照','なし']],['safety','再受診の説明',['悪化時と連絡先を説明','説明に同席者が必要']],['follow','再診先',['当院外来','かかりつけ','再診先を調整中']],['transport','帰宅手段',['家族の迎え','タクシー','徒歩','調整中']],['owner','残る結果',['当直医が確認','翌朝の担当へ依頼','未報告なし']]]
+function dispositionFields(){
+ const v=s.values,admission=s.page===6,defs=admission?ward:home
+ const extra=admission&&v.meds==='照会中'?[['until','回答期限',['23:00','翌 00:00','翌 06:00']],['checker','確認者',['当直医','薬剤師']],['before','回答待ちの扱い',['薬ごとの別指示','次回投与前に連絡']]]:[]
+ return {admission,extra,all:defs.concat(extra)}
+}
+function plan(){
+ const v=s.values,{admission,extra,all}=dispositionFields(),filled=all.filter(([k])=>v[k]).length
+ const conflict=!admission&&v.owner==='未報告なし'&&(!i||s.pendingTests)
+ const advice=!admission?'帰宅手段と再受診条件を確認します。':v.unit==='一般病棟'?'一般病棟では翌朝まで当直医が担当します。':v.unit?'入室と引き継ぎの受諾がそろうまで当直医が担当します。':'転帰を選び、未対応のタスクを引き継ぎます。'
+ const content=admission?['受け入れ','食事・観察','輸液・持参薬','コール・翌朝'].map((name,j)=>{
+   const fields=[ward.slice(0,2),ward.slice(2,7),ward.slice(7,9).concat(extra),ward.slice(9)][j]
+   return box(name,fields.map(a=>choose(...a)).join(''))
+ }).join(''):box('帰宅時の確認',all.map(a=>choose(...a)).join(''))
+ return box(admission?'入院指示簿':'帰宅方針','<div class="btns">'+btn('tab6','入院',admission?'active':'')+btn('tab7','帰宅',admission?'':'active')+'</div><br>'+call(advice)+(s.diagnoses.length?list(s.diagnoses.map(a=>a.join(' ・ '))):'<p class="small">診断は未登録です。</p>'))+
+ '<div class="columns">'+content+'</div>'+box('見直し　'+filled+' / '+all.length+'項目',call('実際の指示簿から一部を抜粋しています。未選択は「指示なし」と区別します。')+
+ (admission&&v.food==='絶食'&&v.meds==='継続'?call('絶食中の持参薬継続が選択されています。服用方法の確認が必要です。','alert'):'')+
+ (conflict?call('検査が残っています。「残る結果」の担当者を選んでください。','alert'):'')+
+ (s.review?pairs([['患者',p.id+'　'+p.age],...all.map(([k,vv])=>[vv,v[k]||'未選択']),['確認事項',taskList().join(' ／ ')||'なし']])+btn('save','見本に記録','primary',!filled||conflict):btn('review','入力内容を確認','primary'))+
+ (s.saved[s.page]?'<br>'+call('前回の記録　'+s.saved[s.page],'ok'):''))
+}
+function view(top=false){
+ p=data[i];s=states[i]
+ $('patients').innerHTML=data.map((a,j)=>'<button class="patient" data-act="p'+j+'" aria-pressed="'+(j===i)+'"><strong>'+a.id+'　'+a.room+'</strong><span class="who">'+a.age+'</span><small>'+a.chief+'</small><div class="location">'+badge(states[j].draft.length?'下書き '+states[j].draft.length+'件':j?(states[j].known.includes(5)?'基本診察済み':'診察待ち'):'CT 技師待ち',j?'blue':'warn')+'</div></button>').join('')
+ $('identity').innerHTML='<div class="summary"><div class="between"><div class="tagline">'+badge(p.id,'blue')+p.room+'　'+p.visit+'</div></div><h1>'+p.age+'　'+p.chief+'</h1><div class="small">最終測定 '+p.measured+'　室内気 ・ 意識清明</div><div class="vitals">'+p.vital.map((v,j)=>'<div class="vital"><span>'+['血圧','脈拍','呼吸数','SpO₂','体温','意識'][j]+'</span><b>'+v+'</b><i>'+['mmHg','回/分','回/分','%','℃','JCS 0'][j]+'</i></div>').join('')+'</div></div>'
+ $('mini').textContent=p.id+'　'+p.age+'　'+p.room+'　'+p.chief
+ $('nav').innerHTML=tabs.map((x,j)=>'<button data-act="tab'+j+'" aria-pressed="'+(s.page===j)+'">'+x+'</button>').join('')
+ $('actions').innerHTML=btn('tab5','オーダー'+(s.draft.length?' '+s.draft.length:''),s.page===5?'primary':'')+btn('tab6','入院指示',s.page===6?'primary':'')+btn('tab7','帰宅方針',s.page===7?'primary':'')
+ $('body').innerHTML=(s.message?'<div role="status">'+call(s.message,s.message.startsWith('選択')?'alert':'ok')+'</div>':'')+[overview,inspect,labs,()=>box('診療経過',flow()),diagnoses,orders,plan,plan][s.page]()
+ if(top)window.scrollTo(0,0)
+}
+function act(a){
+ s.message=''
+ if(a==='p0'||a==='p1'){i=Number(a[1]);view(true);return}
+ if(a.startsWith('tab')){s.page=Number(a.slice(3));s.review=false;view(true);return}
+ if(a.startsWith('ask')){const n=Number(a.slice(3));if(!s.known.includes(n)){s.known.push(n);s.history.unshift([...p.ask,...p.exam][n][0]+'を確認')}}
+ if(a==='seen'){s.seen=true;s.history.unshift('22:12 採取分を確認')}
+ if(a==='register'){
+  const {name,role,certainty}=s.values
+  if(!name||!role||!certainty){s.message='選択が必要です。病名・区分・状態を指定してください。'}
+  else{s.diagnoses=s.diagnoses.filter(x=>x[0]!==name);s.diagnoses.push([name,role,certainty]);s.history.unshift([name,role,certainty].join(' ・ '));for(const k of ['name','role','certainty'])delete s.values[k]}
+ }
+ if(a.startsWith('del')){const [d]=s.diagnoses.splice(Number(a.slice(3)),1);s.history.unshift(d[0]+'の登録を取消')}
+ if(a.startsWith('set'))s.draft=[...new Set(s.draft.concat(Object.values(sets)[Number(a.slice(3))]))]
+ if(a==='clear')s.draft=[]
+ if(a==='send'&&s.draft.length){
+  const submitted=s.draft.join('、')+'（'+(s.values.priority||'通常')+'・'+(s.values.when||'今すぐ')+'）'
+  if(s.draft.some(x=>['血算','生化学','尿定性・沈渣','心電図','炎症反応','血液ガス','胸部X線'].includes(x)))s.pendingTests=true;s.orders.push(submitted);s.history.unshift('指示確定　'+submitted);s.message=p.id+' の指示を記録しました。';s.draft=[];s.page=2;delete s.values.when;delete s.values.priority;view(true);return
+ }
+ if(a==='review'){s.review=true;view();$('body').lastElementChild.scrollIntoView({block:'start'});window.scrollBy(0,-90);return}
+ if(a==='save'&&s.review){
+  const {admission,all}=dispositionFields(),title=admission?'入院指示（抜粋）':'帰宅方針（抜粋）'
+  const snapshot=all.map(([k,label])=>label+'　'+(s.values[k]||'未選択')).join(' ／ ')
+  s.saved[s.page]=p.id+'　'+snapshot
+  s.history.unshift('<b>'+title+'</b><br>'+s.saved[s.page])
+  s.review=false;s.message=p.id+'　'+title+'を経過に残しました。';s.page=3;view(true);return
+ }
+ view()
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)act(b.dataset.act)})
+document.addEventListener('change',e=>{
+ const b=e.target,k=b.dataset.val,n=b.dataset.item
+ if(k){s.values[k]=b.value;s.review=false
+ if(k==='drug'||k==='mode'||s.page>=6){
+ const y=window.scrollY;view();const next=document.querySelector('[data-val="'+k+'"]');if(next)next.focus({preventScroll:true});window.scrollTo(0,y)}
+ }
+ if(n!==undefined){s.draft=b.checked?[...new Set(s.draft.concat(items[n]))]:s.draft.filter(x=>x!==items[n]);view();document.querySelector('[data-item="'+n+'"]').focus({preventScroll:true})}
+})
+document.addEventListener('toggle',e=>{if(e.target.isConnected&&e.target.dataset?.detail)s.values[e.target.dataset.detail]=e.target.open},true)
+$('reset').onclick=()=>{if(confirm('2人分の選択と履歴を初期状態に戻しますか？')){states=data.map(init);i=0;view(true)}}
+const sticky=document.querySelector('.pinned')
+window.addEventListener('scroll',()=>{sticky.classList.toggle('stuck',$('identity').getBoundingClientRect().bottom<=0)},{passive:true})
+view()
+</script></body></html>

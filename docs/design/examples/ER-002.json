@@ -1,0 +1,34 @@
+{
+  "version": "0.1", "review": "design-only",
+  "caseId": "ER-002", "episodeId": "EP-002",
+  "shift": {"season": "冬", "weekday": "土", "start": "17:00", "asOfSec": 20160},
+  "presentation": {
+    "age": 34, "sex": "男性", "arrivalSec": 19260, "mode": "徒歩来院", "room": "診察室 1",
+    "chief": "発熱・咽頭痛", "summary": "受付で「昨日から喉が痛い」と申告。", "history": "院内の受診記録なし。"
+  },
+  "observations": [
+    {"source": "看護師", "observedSec": 19380, "reportedSec": 19380,
+     "values": {"sbp_mmHg": 122, "dbp_mmHg": 76, "hr_bpm": 82, "rr_per_min": 16, "spo2_pct": 98, "oxygen": "室内気", "temp_C": 37.8, "consciousness": "清明"}}
+  ],
+  "tasks": [
+    {"requestedSec": 19380, "name": "初回診察", "waitingFor": "当直医の診察待ち"}
+  ],
+  "hidden": {
+    "courseRef": "prototype/sore-throat-v1",
+    "findings": [
+      {"action": "ask.onset", "source": "本人", "answer": "昨夜から咽頭痛。今朝から発熱。"},
+      {"action": "ask.drinking", "source": "本人", "answer": "水分は摂れている。"},
+      {"action": "ask.support", "source": "本人", "answer": "同居家族が迎えに来られる。"},
+      {"action": "ask.meds", "source": "本人", "answer": "定期内服なし。"},
+      {"action": "ask.allergy", "source": "本人", "answer": "既知の薬剤アレルギーなし。"},
+      {"action": "exam.basic", "source": "診察", "answer": "意識清明。会話可能で呼吸は穏やか。"},
+      {"action": "exam.throat", "source": "診察", "answer": "軽い発赤。明らかな左右差は認めない。"},
+      {"action": "exam.nodes", "source": "診察", "answer": "明らかな圧痛なし。"}
+    ],
+    "branches": {
+      "帰宅": "再受診条件、未報告結果の連絡担当、帰宅手段と本人の理解を確認する。",
+      "観察": "再診察の時刻を設定し、観察中の症状を追跡する。"
+    },
+    "review": "問診するまで得られなかった情報と、帰宅の可否を判断した根拠を振り返る。"
+  }
+}

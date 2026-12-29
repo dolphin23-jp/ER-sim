@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ER-sim 当直中の設計用症例スナップショット",
+  "description": "各時刻は当直開始からの整数秒。観測値の単位はキー名で固定。診療エンジン向けの監修済みデータとは分けて扱う。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "review", "caseId", "episodeId", "shift", "presentation", "observations", "tasks", "hidden"],
+  "properties": {
+    "version": {"const": "0.1"},
+    "review": {"const": "design-only"},
+    "caseId": {"type": "string", "pattern": "^ER-[0-9]{3,}$"},
+    "episodeId": {"type": "string", "pattern": "^EP-[0-9]{3,}$"},
+    "shift": {
+      "type": "object", "additionalProperties": false,
+      "required": ["season", "weekday", "start", "asOfSec"],
+      "properties": {
+        "season": {"enum": ["春", "夏", "秋", "冬"]},
+        "weekday": {"enum": ["月", "火", "水", "木", "金", "土", "日"]},
+        "start": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+        "asOfSec": {"$ref": "#/$defs/elapsed"}
+      }
+    },
+    "presentation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["age", "sex", "arrivalSec", "mode", "room", "chief", "summary", "history"],
+      "properties": {
+        "age": {"type": "integer", "minimum": 0},
+        "sex": {"$ref": "#/$defs/text"},
+        "arrivalSec": {"$ref": "#/$defs/elapsed"},
+        "mode": {"enum": ["救急搬送", "徒歩来院"]},
+        "room": {"$ref": "#/$defs/text"},
+        "chief": {"$ref": "#/$defs/text"},
+        "summary": {"$ref": "#/$defs/text"},
+        "history": {"$ref": "#/$defs/text"}
+      }
+    },
+    "observations": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/observation"}},
+    "tasks": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["requestedSec", "name", "waitingFor"],
+      "properties": {
+        "requestedSec": {"$ref": "#/$defs/elapsed"},
+        "name": {"$ref": "#/$defs/text"}, "waitingFor": {"$ref": "#/$defs/text"}
+      }
+    }},
+    "hidden": {
+      "type": "object", "additionalProperties": false,
+      "required": ["courseRef", "findings", "branches", "review"],
+      "properties": {
+        "courseRef": {"$ref": "#/$defs/text"},
+        "findings": {"type": "array", "minItems": 1, "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["action", "source", "answer"],
+          "properties": {
+            "action": {"type": "string", "pattern": "^(ask|exam|check)[.][a-z_]+$"},
+            "source": {"$ref": "#/$defs/text"}, "answer": {"$ref": "#/$defs/text"}
+          }
+        }},
+        "branches": {
+          "type": "object", "additionalProperties": false, "minProperties": 1,
+          "properties": {
+            "一般病棟": {"$ref": "#/$defs/text"}, "ユニット": {"$ref": "#/$defs/text"},
+            "観察": {"$ref": "#/$defs/text"}, "帰宅": {"$ref": "#/$defs/text"}
+          }
+        },
+        "review": {"$ref": "#/$defs/text"}
+      }
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "elapsed": {"type": "integer", "minimum": 0},
+    "observation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["source", "observedSec", "reportedSec", "values"],
+      "properties": {
+        "source": {"enum": ["救急隊", "来院時", "看護師", "過去カルテ", "検査室"]},
+        "observedSec": {"type": "integer", "description": "検体では採取時刻。過去記録のみ負の値を許す。"},
+        "reportedSec": {"$ref": "#/$defs/elapsed", "description": "この診療で結果を閲覧できる最初の時点。"},
+        "values": {"oneOf": [{"$ref": "#/$defs/vitals"}, {"$ref": "#/$defs/labs"}]}
+      }
+    },
+    "vitals": {
+      "type": "object", "additionalProperties": false,
+      "required": ["sbp_mmHg", "dbp_mmHg"],
+      "dependentRequired": {"spo2_pct": ["oxygen"]},
+      "properties": {
+        "sbp_mmHg": {"type": "integer"}, "dbp_mmHg": {"type": "integer"},
+        "hr_bpm": {"type": "integer"}, "rr_per_min": {"type": "integer"},
+        "spo2_pct": {"type": "integer", "minimum": 0, "maximum": 100},
+        "oxygen": {"$ref": "#/$defs/text"}, "temp_C": {"type": "number"},
+        "consciousness": {"$ref": "#/$defs/text"}
+      }
+    },
+    "labs": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "Cr_mg_dL": {"type": "number"}, "BUN_mg_dL": {"type": "number"},
+        "K_mEq_L": {"type": "number"}, "Na_mEq_L": {"type": "number"}
+      }
+    }
+  }
+}
