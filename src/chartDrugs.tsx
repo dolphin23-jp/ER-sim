@@ -5,6 +5,10 @@ import { drugUrl, drugName, type Regimen, regimens, extraIngredients } from './d
 import { Field, stamp, type ChartView, type Patch, type Values } from './chartUi'
 import type { Patient, Task } from './model'
 
+export const norepinephrineRates = ['0.5 mL/分', '0.75 mL/分', '1.0 mL/分']
+const selectedRate = (value?: string) =>
+  value === undefined ? norepinephrineRates[0] : norepinephrineRates.includes(value) ? value : ''
+
 export const medicines = [...new Set(regimens.map((d) => d.group))]
 export const oral = regimens.filter((d) => d.route.startsWith('経口'))
 export const categoryChoices = (group: string) => regimens.filter((d) => d.group === group)
@@ -306,21 +310,31 @@ export function medicationDraft(
   }
   const dose =
     chosen != null ? (drug.doses.includes(chosen) ? chosen : '') : issues.length ? '' : drug.doses[0]
-  const detail = [drug.label, dose, drug.route, drug.indication, '添文上の用法 ' + drug.frequency].join(
-    ' ／ ',
-  )
+  const infusion = drug.id === 'norepinephrine'
+  const rate = selectedRate(form[key + '.rate'])
+  const detail = [
+    drug.label,
+    dose,
+    drug.route,
+    ...(infusion ? ['投与速度 ' + (rate || '未選択')] : []),
+    drug.indication,
+    '添文上の用法 ' + drug.frequency,
+  ].join(' ／ ')
   const invalid =
     ctx.patient.c.age < 18
       ? '成人用の例です。'
-      : dose
-        ? ''
-        : drug.label + 'の用量を確認し、選択してください。'
+      : !dose
+        ? drug.label + 'の用量を確認し、選択してください。'
+        : infusion && !rate
+          ? '投与速度を選択してください。'
+          : ''
   return { drug, dose, issues, token, detail, invalid }
 }
 
 export function doseLabel(drug: Regimen) {
   if (!drug.doses.length) return 'シミュレーション上の選択'
   if (drug.id === 'nicardipine' || drug.id === 'dopamine') return '投与速度'
+  if (drug.id === 'norepinephrine') return '希釈方法'
   if (drug.id === 'acyclovir') return '体重1 kgあたりの1回量'
   return '1回量'
 }
@@ -345,7 +359,13 @@ export function DrugCard({
   const { patient: p, locked } = ctx
   const { drug, dose, issues, token, blocked } = medicationDraft(ctx, rxKey, choices, form)
   const label = form[rxKey] || ''
-  const change = (v: string) => patch({ [rxKey]: v, [rxKey + '.review']: '', [rxKey + '.dose']: '' })
+  const change = (v: string) =>
+    patch({
+      [rxKey]: v,
+      [rxKey + '.review']: '',
+      [rxKey + '.dose']: '',
+      ...(rxKey === 'rx.昇圧薬' ? { [rxKey + '.rate']: norepinephrineRates[0] } : {}),
+    })
   const options = [...extra, ...choices.map(drugName)]
   return (
     <div className="ec-stack ec-drug">
@@ -414,6 +434,20 @@ export function DrugCard({
             disabled={locked || blocked}
             placeholder={blocked ? '追加投与不可' : '確認後に選択'}
           />
+          {drug.id === 'norepinephrine' && (
+            <Field
+              title="投与速度"
+              value={selectedRate(form[rxKey + '.rate'])}
+              options={norepinephrineRates}
+              change={(v) => patch({ [rxKey + '.rate']: v })}
+              disabled={locked}
+            />
+          )}
+          {drug.group === '昇圧薬' && (
+            <small>
+              実施から終了指示まで持続します。再指示を実施すると現在の昇圧薬を置き換えます。血圧と心拍を再評価してください。
+            </small>
+          )}
           <div className="ec-line">
             <small>教育用の選択肢 ・ 実処方不可</small>
             <a href={drugUrl(drug)} target="_blank" rel="noreferrer">

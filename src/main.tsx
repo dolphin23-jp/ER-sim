@@ -1,3 +1,4 @@
+import { replaySummary } from './ReviewCourse'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import Setup, { Help } from './Setup'
@@ -124,7 +125,13 @@ function App() {
           }}
           retry={(p) => {
             home()
-            setReplay(replayConfig(p))
+            setReplay({
+              ...replayConfig(p),
+              comparison: replaySummary(
+                p,
+                session.tasks.filter((t) => t.pid === p.id),
+              ),
+            })
           }}
         />
       ) : (

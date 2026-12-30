@@ -84,6 +84,10 @@ export function Help({ close }: { close: () => void }) {
             '複数の診断を登録し、方針を選びます。一般病棟では自分の入院患者を引き続き担当します。ICU・HCUは入室と受諾がそろった時点で担当を移します。',
           ],
           [
+            '急変と継続治療',
+            '経過から撮影中止や外科当直への応援を依頼できます。撮影中の緊急処置を至急で依頼すると、対象の処置では安全に退室してから実施します。昇圧薬は再指示で変更し、終了も選択できます。血液浄化は終了後に再度指示できます。',
+          ],
+          [
             '保存と振り返り',
             '現在の当直1件をこのブラウザに自動保存します。画面を離れると時間が停止します。当直の終了後は症例別の経過と振り返りを確認できます。',
           ],
@@ -123,6 +127,7 @@ export default function Setup({ replay, last, start, resume, help, warning }: Pr
     caseSeed: 0,
     start: initial.start,
     hours: initial.hours,
+    comparison: undefined,
     ...replay,
   })
   const [confirm, ask] = useState(false)
@@ -189,7 +194,7 @@ export default function Setup({ replay, last, start, resume, help, warning }: Pr
               <Settings2 size={21} />
               当直の設定
             </h2>
-            <span className="pilot">学習用 v0.7</span>
+            <span className="pilot">学習用 v0.8</span>
           </div>
           {last && (
             <button className="resume" onClick={resume}>
@@ -241,6 +246,13 @@ export default function Setup({ replay, last, start, resume, help, warning }: Pr
                 ],
                 (specialty) => patch({ specialty }),
               )}
+              {c.scenario === '当直' &&
+                field(
+                  '重点演習',
+                  c.focusTraining ?? '通常',
+                  ['通常', '高齢者の複数問題', '非典型の時間依存疾患', '入院後の再悪化'].map((v) => [v, v]),
+                  (v) => patch({ focusTraining: v as Config['focusTraining'] }),
+                )}
               {field(
                 '来院頻度',
                 c.pace,
@@ -272,6 +284,11 @@ export default function Setup({ replay, last, start, resume, help, warning }: Pr
                 (v) => patch({ hours: +v }),
               )}
             </div>
+          )}
+          {c.scenario === '当直' && c.focusTraining && c.focusTraining !== '通常' && (
+            <p className="caution">
+              約3人に1人を選択したテーマから抽選します。診療中は該当患者を表示しません。入院後の再悪化は経過と治療によって変わります。
+            </p>
           )}
           {single && replay && c.caseIndex === replay.caseIndex && c.caseSeed === replay.caseSeed && (
             <p className="caution">

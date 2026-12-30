@@ -51,13 +51,24 @@ test('全経過の個体差6通りで初期AGとガスを再監査', () => {
         assert.ok(Math.abs(b.pH - 6.1 - Math.log10(b['HCO₃⁻'] / 0.03 / b['pCO₂'])) < 0.05)
       }
 })
-test('全74例で反応経路がある。レジオネラにCTRX単剤は効かず後からの無効薬で有効薬は消えない', () => {
+test('感染症リスト全76例で反応経路がある。レジオネラにCTRX単剤は効かず後からの無効薬で有効薬は消えない', () => {
   const meds = regimens
     .filter((r) => r.group === '抗菌薬')
     .map((d) => ({ name: '抗菌薬', drugId: d.id, detail: d.route, end: 0 }) as Task)
   const offers = Object.keys(urgentCare).map((name) => ({ name, end: 0 }) as Task)
   const group = cases.filter((c) => c.effects.includes('抗菌薬'))
-  assert.equal(group.length, 74)
+  // Check an independently enumerated set: filtering only on "effects" had
+  // previously let empyema and spinal epidural abscess go untested.
+  const expected = [
+    1, 13, 23, 29, 30, 31, 44, 52, 81, 82, 86, 88, 90, 142, 152, 155, 156, 157, 158, 178, 190, 198, 200, 203,
+    204, 205, 213, 217, 230, 239, 245, 246, 247, 248, 253, 255, 256, 257, 258, 264, 265, 353, 358, 450, 459,
+    460, 474, 478, 502, 503, 507, 525, 526, 527, 540, 544, 546, 567, 568, 569, 590, 593, 653, 654, 665, 666,
+    667, 671, 672, 675, 679, 715, 730, 731, 732, 736,
+  ]
+  assert.deepEqual(
+    group.map((c) => c.number),
+    expected,
+  )
   for (const c of group) assert.ok(acuteCare(c, 10800, [...meds, ...offers]).antibiotic > 0, c.dx)
   const leg = cases[155]
   const ctrx = meds.find((t) => t.drugId === 'ceftriaxone')!

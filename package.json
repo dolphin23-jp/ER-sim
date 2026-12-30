@@ -1,6 +1,6 @@
 {
   "name": "er-sim",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,8 +8,9 @@
     "build": "tsc --noEmit && vite build && node scripts/portable.mjs",
     "test": "tsx --test tests/*.test.ts",
     "preview": "vite preview",
-    "test:ui": "node tests/mobile.mjs && node tests/med-ui.mjs && node tests/pages.mjs && node tests/support.mjs && node tests/combined.mjs && node tests/clinical.mjs",
-    "audit:clinical": "tsx scripts/audit.ts"
+    "test:ui": "node tests/mobile.mjs && node tests/med-ui.mjs && node tests/pages.mjs && node tests/support.mjs && node tests/combined.mjs && node tests/clinical.mjs && node tests/mobile-ordering.mjs && node tests/continuity.mjs",
+    "audit:clinical": "tsx scripts/audit.ts",
+    "audit:course": "tsx scripts/check-course.ts"
   },
   "dependencies": {
     "lucide-react": "^0.535.0",

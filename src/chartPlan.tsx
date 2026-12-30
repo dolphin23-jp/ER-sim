@@ -1,3 +1,4 @@
+import { reception, openItems, wardMessage } from './ward'
 import { ivFluids, ProductReferences } from './chartDrugs'
 import { DrugCard, medicationDraft, oral, prnChoices } from './chartDrugs'
 import { useLayoutEffect, useRef } from 'react'
@@ -129,6 +130,8 @@ const protocols: Record<string, Values> = {
   翌朝の再検: { morningTests: '採血・尿検査', morning: '06:00', owner: '当直医', signOut: '未報告の検査' },
 }
 const thresholds: Record<string, readonly string[]> = {
+  血糖変動: ['55 mg/dL未満', '70 mg/dL未満', '250 mg/dL以上', '350 mg/dL以上'],
+  発熱: ['38 ℃以上', '39 ℃以上'],
   血圧変動: [
     '収縮期 80 mmHg未満',
     '収縮期 90 mmHg未満',
@@ -178,7 +181,6 @@ function groupsFor(to: To, p: Patient, v: Values): Group[] {
             ? ['三次救急病院', '専門病院', 'かかりつけ病院', '精神科対応施設']
             : ['手術室', 'カテーテル室', '内視鏡室'],
         ],
-        ['accepted', '受入状況', ['受諾済み', '回答待ち', '不可']],
         ...(to === '転送' ? [['vehicle', '搬送手段', ['救急車', 'ドクターカー', '専門搬送']] as Choice] : []),
         ...routeFields,
         ['signOut', '申し送り', handoverTopics],
@@ -218,11 +220,7 @@ function groupsFor(to: To, p: Patient, v: Values): Group[] {
     ['backup', '不通時', contacts],
   )
   return [
-    group('受け入れ・移送', [
-      ['department', '担当科', depts],
-      ['accepted', '受入状況', ['受諾済み', '回答待ち', '不可']],
-      ...routeFields,
-    ]),
+    group('受け入れ・移送', [['department', '担当科', depts], ...routeFields]),
     group('安静・食事・飲水', [
       ...nutrition,
       ...(v.water === '制限あり'
@@ -283,7 +281,8 @@ export function Handoff({ ctx }: { ctx: ChartView }) {
         rows={[
           ['担当中', p.id + '　' + p.c.chief],
           ['診断', p.diagnoses.map((x) => x.name + '（' + x.certainty + '）').join('、') || '未登録'],
-          ['未完了', ctx.active.map((t) => t.name).join('、') || 'なし'],
+          ['引き継ぎ先', (p.plans.at(-1)?.to || 'ユニット') + ' 当直医'],
+          ['未完了・継続管理', openItems(p, ctx.tasks, ctx.sim.now).join(' ／ ') || 'なし'],
           ['申し送り', p.plans.at(-1)?.fields['申し送り'] || '未選択'],
         ]}
       />
@@ -335,6 +334,28 @@ export default function ChartPlan({ ctx }: { ctx: ChartView }) {
   const awaiting = active.filter((t) => t.kind === 'test')
   const openTests = tasks.filter((t) => t.kind === 'test' && t.state === '完了' && !t.read)
   const safety: string[] = []
+  const changingWard = ward && to === '一般病棟' && p.status === '入院中'
+  const receptionState = reception(to, fields, tasks)
+  const consultNeeded =
+    (receptionState.need || receptionState.waiting) && !receptionState.accepted && !changingWard
+  const callWarning = ward ? wardMessage(p, fields) : ''
+  if (callWarning) safety.push(callWarning)
+  if (selected && (ward || receptionState.need)) {
+    fields.受入状況 = changingWard
+      ? '入院中'
+      : receptionState.accepted
+        ? '受諾済み'
+        : consultNeeded
+          ? '相談・回答待ち'
+          : '確定後に病床照会'
+    if (!fields.付き添い && !changingWard) fields.付き添い = '看護師'
+  }
+  if (ward && fields.血糖 && fields.血糖 !== '不要')
+    safety.push('血糖測定時刻は申し送りに記録します。自動採血は行わないため、検査を予約してください。')
+  if (ward && fields.尿量 === '時間尿' && !callWarning) {
+    const issue = wardMessage(p, { ...fields, コール基準: '尿量の変化' })
+    if (issue) safety.push(issue)
+  }
   if (!p.diagnoses.length) safety.push('診断が未登録です。症候診断でも登録できます。')
   if (awaiting.length) safety.push('未報告の検査　' + awaiting.map((t) => t.name).join('、'))
   if (openTests.length) safety.push('未確認の検査　' + openTests.map((t) => t.name).join('、'))
@@ -356,8 +377,8 @@ export default function ChartPlan({ ctx }: { ctx: ChartView }) {
         ? prnMed.invalid
         : to === '経過観察' && !v.recheck
           ? '再評価時刻を選択してください。'
-          : (to === '転送' || to === '手術' || (ward && v.accepted)) && v.accepted !== '受諾済み'
-            ? '受諾済みであることを確認してください。'
+          : consultNeeded
+            ? receptionState.name + ' の回答を確認してください。'
             : to === '帰宅' && awaiting.length && (!v.owner || v.owner === '未報告なし')
               ? '未報告の検査の確認者を選択してください。'
               : ward && monitoring && !v.morning
@@ -389,7 +410,7 @@ export default function ChartPlan({ ctx }: { ctx: ChartView }) {
       <>
         <div className="ec-panel">
           {p.status === '入院待ち'
-            ? '移送を調整中です。入室後に指示を変更できます。'
+            ? (p.plans.at(-1)?.fields.受入状況 || '移送調整中') + ' ・ 入室後に指示を変更できます。'
             : p.status + ' ・ 指示の変更はできません。'}
         </div>
         {recorded(p)}
@@ -473,6 +494,36 @@ export default function ChartPlan({ ctx }: { ctx: ChartView }) {
           </p>
         )}
       </Section>
+      {selected && (ward || receptionState.need) && !changingWard && (
+        <section className="ec-card">
+          <h3>受け入れ調整</h3>
+          <p>
+            {receptionState.name}　{fields.受入状況}
+          </p>
+          {consultNeeded && !receptionState.waiting && (
+            <button
+              className="ec-act"
+              onClick={() => ctx.order([{ kind: 'consult', name: receptionState.name }])}
+            >
+              受け入れを相談
+            </button>
+          )}
+          {!receptionState.accepted && !consultNeeded && (
+            <small>方針確定後に病床を照会します。受諾後に付き添いを手配し、移送します。</small>
+          )}
+          {receptionState.waiting && <small>電話相談中 ・ 回答後に方針を確定できます。</small>}
+        </section>
+      )}
+      {selected && ward && (
+        <div className="ec-panel">
+          <b>入室後に実施</b>　輸液・定時バイタル・モニター・時間尿（対応症例）・再評価通知・翌朝検査
+          <p>
+            <b>申し送りのみ</b>
+            　食事・安静・持参薬・内服・注射薬・頓用。投薬と個別の再検は別途依頼してください。
+          </p>
+          {callWarning && <small className="ec-abnormal">{callWarning}</small>}
+        </div>
+      )}
       {selected && !review && ward && (
         <Section title="指示テンプレート">
           <div className="ec-wrap">

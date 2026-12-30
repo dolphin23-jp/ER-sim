@@ -1,9 +1,11 @@
+import { sustainedRisk } from './longitudinal'
 import { acuteCare, urgentCare } from './acute'
 import { activeTreatments, metabolism, protocols } from './metabolic'
 import { interactions, competingSigns } from './interactions'
-import { beginNiv, nivResponse } from './niv'
-import { exposure, fluidResponse, gasPH, rise } from './physiology'
-import { renalOrder, renalCourse } from './dialysis'
+import { beginNiv, endNiv, nivResponse, residualSupport } from './niv'
+import { delivered, exposure, fluidResponse, gasPH, rise } from './physiology'
+import { archiveDialysis, isDialyzing, renalOrder, renalCourse } from './dialysis'
+import { upperObstruction } from './balance'
 import type { CaseData, Patient, Task, Vitals } from './model'
 
 /**
@@ -109,11 +111,12 @@ const windows: Record<string, number[]> = {
   抗アレルギー薬: [3, 10, 30, 60, 120, 240],
   副腎皮質ステロイド: [20, 60, 120, 240],
   気管支拡張薬: [5, 12, 18, 30, 60, 90, 120, 165, 210],
-  昇圧薬: [3, 6, 30, 48, 55, 60],
+  昇圧薬: [1, 3, 6, 9, 30, 60, 120],
+  昇圧薬終了: [1, 3, 5, 8, 15, 30],
   利尿薬: [15, 20, 30, 45, 60, 90, 120, 180, 240, 320, 360],
   糖補正: [5, 10, 15, 20, 30, 45, 60, 75, 90, 120],
   電解質補正: [10, 30, 60, 120, 180, 240, 360],
-  抗菌薬: [30, 90, 240, 480],
+  抗菌薬: [30, 90, 240, 360, 480, 600, 720, 900, 1080, 1260, 1440],
   抗けいれん薬: [3, 5, 15, 30, 55],
   消化管治療薬: [45, 240],
   鎮痙薬: [20, 90],
@@ -121,7 +124,7 @@ const windows: Record<string, number[]> = {
   バイタル再測定: [],
   酸素投与: [2, 5, 15, 30, 60, 90],
   NPPV: [2, 5, 10, 20, 30, 60, 90],
-  酸素終了: [2],
+  酸素終了: [1, 2, 4, 6, 10, 15, 25, 45, 75],
   気道管理: [2, 10],
   体表冷却: [10, 20, 30],
   保温: [20, 60, 120],
@@ -151,22 +154,28 @@ export function afterTreatment(p: Patient, t: Task, at: number) {
     schedule(p, at, [180, 360, 540])
   if (t.name === 'NPPV') beginNiv(p, at, t.niv)
   else if (['酸素投与', '酸素終了', '気道管理'].includes(t.name)) {
-    delete p.niv
+    endNiv(p, at)
     p.oxygen = t.name === '酸素終了' ? '室内気' : t.detail || t.name
+  }
+  if (t.name === '透析終了') {
+    archiveDialysis(p, at)
+    schedule(p, at, [1, 15, 30, 60, 90, 120])
+    return
   }
   if (t.name === '透析') {
     // The clinician orders the conditions. The receiving team takes time to set up.
-    if (!p.c.effects.includes('透析') || p.dialysisAt || p.dialysisStart) return
+    if (!p.c.effects.includes('透析') || isDialyzing(p, at)) return
     if (/シャント閉塞/.test(p.c.dx) && /アクセス AVF/.test(t.detail ?? '')) return
     const activeAccess = /維持透析|維持血液透析|シャント/.test(p.c.history)
     if (!activeAccess && /アクセス AV[FG]/.test(t.detail ?? '')) return
+    archiveDialysis(p, at)
     const prep = /新規カテーテル/.test(t.detail ?? '') ? 45 : 25
-    p.renalSession = renalOrder(p.c, t.detail ?? '')
+    p.renalSession = renalOrder(p.c, t.detail ?? '', delivered(p, at) - renalCourse(p, at).removed)
     p.dialysisAt = at + prep * 60
     schedule(p, at, [
       prep,
       ...Array.from({ length: p.renalSession.hours * 2 }, (_, i) => prep + (i + 1) * 30),
-      prep + p.renalSession.hours * 60 + 90,
+      ...[15, 30, 60, 90, 120, 180].map((m) => prep + p.renalSession!.hours * 60 + m),
     ])
     return
   }
@@ -180,6 +189,9 @@ interface Response {
   age: (name: string) => number
   works: (name: string, start: number, end?: number) => boolean
   progress: number
+  primaryProgress: number
+  potassium: number
+  upper: ReturnType<typeof upperObstruction>
   minutes: number
   dialysis: number
   soluteTime: number
@@ -239,7 +251,8 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
   }
   const age = (name: string) => (now - (meds.get(name)?.end ?? -Infinity)) / 60
   const works = (name: string, start: number, end = Infinity) => age(name) >= start && age(name) < end
-  const { minutes: dialysis, removed, soluteTime, rebound: redistribution } = renalCourse(p, now)
+  const renal = renalCourse(p, now)
+  const { minutes: dialysis, removed, soluteTime, rebound: redistribution } = renal
   const dialyticRemoval = soluteTime > 0
   const firstEpi = tasks.find((t) => t.pid === p.id && t.drugId === 'epinephrine' && t.state === '完了')?.end
   const relapseAt = firstEpi == null ? Infinity : firstEpi + 120 * 60
@@ -255,6 +268,12 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
   const done = activeTreatments(p, now, tasks)
   const metabolic = metabolism(p, now, done, fluids, therapy)
   const care = acuteCare(c, now, done)
+  const competing = interactions(p, now, tasks, fluids, therapy, removed, renal.weightedRate)
+  const upper = upperObstruction(p, now, done)
+  const catheterHours = works('導尿', 30) ? Math.min(6, (age('導尿') - 30) / 60) : 0
+  const potassium = potassiumAt(p, kind, renal, upper, catheterHours, therapy, competing, metabolic)
+  const clearing =
+    p.dialysisStart != null && (p.dialysisEnd ?? Infinity) > now && p.renalSession?.mode !== 'ECUM'
   const deficit = c.effects.includes('輸液') && kind !== 'congestion'
   const replaced = deficit && fluids.isotonic >= Math.max(140, (c.kg ?? 60) * 3)
   const glucagon =
@@ -286,13 +305,19 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
   const niv = nivResponse(p, now)
   const oxygen = !!niv || (p.oxygen !== '室内気' && supportAge >= 2)
   const vent = oxygen && /NPPV|気道管理/.test(p.oxygen)
-  const ventilation = niv?.ventilation ?? (vent ? rise(supportAge, 1, 45) : 0)
+  const residual = residualSupport(p, now)
+  const ventilation =
+    niv?.ventilation ??
+    (vent
+      ? residual.ventilation + (1 - residual.ventilation) * rise(supportAge, 1, 45)
+      : residual.ventilation)
   const inhaler = therapy.bronchodilation > 0 && kind === 'bronchospasm'
-  const pressor = therapy.pressor > 0 && c.effects.includes('昇圧薬')
+  const pressor = therapy.pressor > 0 && (c.effects.includes('昇圧薬') || c.vitals.sbp < 100)
   const { antibiotic, covered: adequateAbx } = care
   // +1 progression, 0 temporary stabilization, -1 recovery by one stage at the next review.
   let progress = c.decline ? 1 : 0
   if (metabolic.dka && metabolic.ketone < 0.6 && replaced && metabolic.glucose >= 70) progress = -1
+  else if (upper.success) progress = upper.minutes < 15 ? 0 : -1
   else if (care.relief > 0.4 || (care.scoped >= 0 && kind === 'hemorrhage')) progress = -1
   else if (metabolic.high && kind === 'potassium' && (metabolic.calcium > 0.2 || metabolic.shift > 0.25))
     progress = metabolic.shift > 0.65 ? -1 : 0
@@ -302,13 +327,17 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
   else if (adequateAbx && care.source)
     progress =
       care.drained >= 0 ? (antibiotic > 0.1 ? -1 : 0) : (replaced || pressor) && minutes < 100 ? 0 : progress
+  // Drainage alone can briefly stabilize perfusion, but residual infection can still progress.
+  else if (care.drained >= 0 && care.sourceEffect > 0.4 && (care.drained < 120 || antibiotic > 0.12))
+    progress = 0
   else if (adequateAbx && kind === 'neuro') progress = antibiotic >= 0.4 ? -1 : 0
   else if (glucose && !rebound && kind === 'hypoglycemia') progress = -1
   else if (
-    (soluteTime >= 30 && kind === 'potassium' && c.labs.K >= 5.5) ||
+    (soluteTime > 0 && kind === 'potassium' && c.labs.K >= 5.5 && potassium < 6.5) ||
     (kind === 'congestion' && removed > volume + 250)
   )
     progress = -1
+  else if (kind === 'potassium' && metabolic.high && clearing) progress = 0
   else if (soluteTime >= 60 && /高マグネシウム|尿毒症|メトホルミン関連/.test(c.dx)) progress = 0
   else if (epinephrine) progress = -1
   else if (adrenal) progress = replaced ? -1 : 0
@@ -337,7 +366,14 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
       (!/緊張性気胸|気道閉塞/.test(c.dx) &&
         c.vitals.gcs >= 11 &&
         (c.labs['pCO₂'] > 50 ? niv.ventilation >= 0.12 : niv.gain >= 4))) &&
-    (p.niv ? (now - p.niv.started) / 60 : Math.min(age('NPPV'), age('気道管理'))) < 45
+    ((p.niv ? (now - p.niv.started) / 60 : Math.min(age('NPPV'), age('気道管理'))) < 45 ||
+      (niv &&
+        c.labs['pCO₂'] > 50 &&
+        niv.ventilation >= 0.45 &&
+        competing.co2 < 6 &&
+        c.vitals.spo2 + niv.gain >= 88 &&
+        c.vitals.sbp > 90 + niv.drop &&
+        (!c.problems?.includes('市中肺炎') || adequateAbx || minutes < 90)))
   )
     progress = 0
   else if (kind === 'pulmonary' && works('気道管理', 2) && c.effects.includes('気道管理')) progress = 0
@@ -348,10 +384,20 @@ function response(p: Patient, now: number, tasks: Task[], volume: number): Respo
   )
     progress = -1
   else if (pressor && kind !== 'obstruction') progress = 0
+  // A relieved fluid burden and a persistent conduction risk may coexist.
+  // Track respiratory stage independently of the overall clinical assessment.
+  const primaryProgress = progress
+  if (metabolic.high && potassium >= 6.5 && metabolic.calcium < 0.2) {
+    progress = Math.max(0, progress)
+    if (kind === 'potassium' && soluteTime > 0 && !clearing && metabolic.shift < 0.25) progress = 1
+  }
   return {
+    primaryProgress,
+    potassium,
+    upper,
     metabolic,
     care,
-    competing: interactions(p, now, tasks, fluids, therapy, removed),
+    competing,
     pattern: kind,
     age,
     works,
@@ -392,7 +438,7 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
     kind = r.pattern
   if (step) {
     const ceiling = c.severity <= 2 ? 5 : c.severity === 3 ? 2 : 1
-    p.course = clamp(-1, p.course + r.progress, ceiling)
+    p.course = clamp(-1, p.course + (kind === 'congestion' ? r.primaryProgress : r.progress), ceiling)
     // Reassess ongoing metabolic stress and infection on different clocks.
     const interval = c.decline ?? 90
     const pace = r.metabolic.dka
@@ -500,6 +546,14 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
       t.push('除水が進み、血圧低下と気分不良がみられます')
     }
   }
+  const residual = residualSupport(p, now)
+  if (!p.niv && p.weaning) {
+    // Respiratory effort can return faster than the venous gas changes.
+    v.rr -= Math.min(Math.max(v.rr - 17, 0), residual.unload)
+    v.sbp -= residual.drop
+    v.dbp -= residual.drop * 0.5
+    if (!r.oxygen) v.spo2 += Math.min(Math.max(0, 99 - v.spo2), residual.gain)
+  }
   if (r.oxygen) {
     const { flow, high, fio } = r.competing.air
     const highFlowEffect = high ? rise(r.age('酸素投与'), 0, 12) : 0
@@ -516,7 +570,7 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
             : flow
               ? Math.min(5, flow * 1.4)
               : 4
-    if (v.spo2 < 98) v.spo2 = Math.min(99, v.spo2 + gain)
+    if (v.spo2 < 98) v.spo2 = Math.min(99, v.spo2 + Math.max(gain, residual.gain))
     if (r.vent) v.rr -= Math.min(Math.max(v.rr - 17, 0), niv?.unload ?? 1 + 5 * r.ventilation)
     if (niv) {
       if (p.niv && p.niv.settings.rate > b.rr && r.ventilation > 0.25)
@@ -534,9 +588,12 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
     if (effect > 0.3) t.push('喘鳴が軽くなりました')
   }
   v.hr += fx.beta * 8
-  if (r.pressor && v.sbp < 115) {
-    v.sbp += 16 * fx.pressor
-    v.dbp += 9 * fx.pressor
+  if (fx.pressor > 0) {
+    const strength = r.pressor ? 1 : 0.55
+    v.sbp += 16 * fx.pressor * strength
+    v.dbp += 9 * fx.pressor * strength
+    v.hr += fx.pressorPulse
+    if (fx.pressor > 0.1) t.push('昇圧薬の作用中。血圧・脈拍と末梢循環を再評価してください')
   }
   if (fx.nitrate || fx.calciumBlock) {
     const drop =
@@ -608,6 +665,7 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
     (kind === 'potassium' || c.problems?.includes('高カリウム血症')) &&
     c.labs.K >= 5.5 &&
     r.soluteTime >= 30 &&
+    r.potassium < 5.8 &&
     v.hr < 55
   )
     v.hr += 9
@@ -693,15 +751,41 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
     )
   }
   if (a.drained >= 0) {
+    if (c.dx.includes('膿胸')) {
+      v.spo2 += Math.min(6, Math.max(0, 96 - v.spo2)) * a.sourceEffect
+      v.rr -= Math.min(6, Math.max(0, v.rr - 18)) * a.sourceEffect
+      t.push('胸腔排液を確認。呼吸状態と排液の推移を確認してください')
+    }
     v.sbp += a.sourceEffect * Math.min(12, Math.max(0, 105 - v.sbp))
     v.hr -= a.sourceEffect * Math.min(9, Math.max(0, v.hr - 85))
     t.push('感染源への処置が終了。循環と感染徴候を再評価してください')
+  }
+  if (r.upper.treated) {
+    if (!r.upper.success)
+      t.push('閉塞を解除できず、尿流が確認できません。泌尿器科と別経路の減圧を再検討してください')
+    else {
+      t.push(
+        r.upper.urine > 0
+          ? '尿路減圧後に尿流が再開。時間尿量、出納と電解質を再評価してください'
+          : '尿路減圧が完了。尿流の再評価をお願いします',
+      )
+      const loss = rise(r.upper.urine - volume, 650, 1800)
+      v.sbp -= 24 * loss
+      v.hr += 14 * loss
+      if (loss > 0.2) t.push('排尿が増え、口渇が強くなりました')
+    }
   }
   if (a.scoped >= 0) t.push('内視鏡的止血後です。残存する貧血と再出血を確認してください')
   if (m.high && b.hr < 60) {
     const relief = Math.min(1, m.calcium * 0.62 + m.shift * 0.76)
     v.hr += Math.max(0, 62 - v.hr) * relief
     v.sbp += Math.max(0, 104 - v.sbp) * relief * 0.5
+  }
+  if (m.high && r.potassium >= 6.0 && m.calcium < 0.5 && (kind === 'congestion' || r.soluteTime > 0)) {
+    const stress = rise(r.potassium, 6, 7.1) * rise(r.minutes, 20, 135) * (1 - m.calcium)
+    if (b.hr < 65) v.hr -= Math.max(0, v.hr - 32) * stress
+    v.sbp -= 12 * stress
+    if (stress > 0.18) t.push('脈拍の不整が続いています。心電図と電解質の再確認をお願いします')
   }
   if (m.high && m.calcium > 0.3) t.push('心筋保護の作用中。血清Kは別途再検してください')
   if (m.gi && m.shift > 0.25) t.push('GI療法後。血糖の遅発性低下とK再上昇に注意')
@@ -719,6 +803,7 @@ export function evaluate(p: Patient, now: number, tasks: Task[], volume: number,
     t.push('冷汗と反応低下。直ちに血糖を再確認してください')
   }
   competingSigns(v, t, r.competing)
+  sustainedRisk(p, now, v, r.progress, t)
   v.sbp = clamp(44, Math.round(v.sbp), 260)
   v.dbp = clamp(21, Math.round(v.dbp), v.sbp - 10)
   v.hr = clamp(19, Math.round(v.hr), 220)
@@ -780,17 +865,16 @@ export function sampleLabs(p: Patient, now: number, tasks: Task[], keys: string[
   }
   if (d === '腎後性急性腎障害') {
     const hours = r.works('導尿', 30) ? Math.min(6, (r.age('導尿') - 30) / 60) : 0
-    values.K += k * 0.12 - hours * 0.22
     values.Cr += k * 0.18 - hours * 0.17
     values.BUN += k * 3 - hours * 2
   }
-  if (b.K > 5) {
-    if (kind === 'potassium' && !r.dialyticRemoval) values.K += k * 0.12
-    if (b.K >= 5.5) values.K -= 0.42 * fx.potassiumBinder
-    values.K -= Math.min(1.85, r.soluteTime * 0.015, b.K - 4.0) * redistribution
+  if (r.upper.success) {
+    const progress = rise(r.upper.minutes, 45, 540)
+    values.Cr -= Math.max(0, b.Cr - (p.c.past?.Cr ?? 0.95)) * progress * 0.38
+    values.BUN -= Math.max(0, b.BUN - 15) * progress * 0.32
+    values['HCO₃⁻'] += Math.max(0, 22 - b['HCO₃⁻']) * progress * 0.45
   }
-  if (b.K < 3.5 && !m.diabetic) values.K += 0.32 * fx.potassiumSupplement
-  values.K = Math.max(1.4, values.K - 0.13 * fx.beta - 0.24 * fx.urine)
+  values.K = r.potassium
   if (r.dialyticRemoval) {
     values.BUN *= 1 - 0.55 * clearance * redistribution
     values.Cr *= 1 - 0.34 * clearance * redistribution
@@ -840,15 +924,10 @@ export function sampleLabs(p: Patient, now: number, tasks: Task[], keys: string[
   if (kind === 'bronchospasm' && co2 < 39) values['pCO₂'] += Math.min(4, 39 - co2) * unloading
   values['pCO₂'] += fx.sedation * 4 + r.competing.co2
   values.Mg -= 0.22 * r.competing.depletion
-  values.K = Math.max(
-    1.4,
-    values.K - 0.19 * r.competing.depletion - 0.38 * r.competing.shift + 0.38 * r.competing.renal,
-  )
   values.Cr += 0.65 * r.competing.renal
   values.BUN += 8 * r.competing.renal
   values['HCO₃⁻'] += Math.max(0, 23 - hco3) * clearance * 0.74 - Math.min(3, Math.max(0, saline - 350) / 550)
   if (shock) values['HCO₃⁻'] += 0.7 * (b.乳酸 - values.乳酸)
-  values.K = Math.max(1.4, values.K - m.shift - m.insulinK + (m.diabetic ? m.replacement : 0))
   if (m.dka) {
     const repaired = m.recovery * (23 - hco3)
     values['HCO₃⁻'] += repaired
@@ -876,4 +955,53 @@ export function sampleLabs(p: Patient, now: number, tasks: Task[], keys: string[
   const out: Record<string, number> = {}
   for (const key of keys) if (Number.isFinite(values[key])) out[key] = +values[key].toFixed(2)
   return out
+}
+
+// One shared concentration for the lab, ECG and bedside risk calculation.
+function potassiumAt(
+  p: Patient,
+  kind: Pattern,
+  renal: ReturnType<typeof renalCourse>,
+  upper: ReturnType<typeof upperObstruction>,
+  catheterHours: number,
+  fx: ReturnType<typeof exposure>,
+  competing: ReturnType<typeof interactions>,
+  m: ReturnType<typeof metabolism>,
+) {
+  const b = p.c.labs,
+    stage = Math.max(0, p.course)
+  let K = b.K
+  if (p.c.dx === '腎後性急性腎障害') K += 0.12 * stage - catheterHours * 0.22
+  if (b.K > 5) {
+    if (kind === 'potassium') K += stage * 0.12 * (1 - rise(renal.soluteTime, 0, 25))
+    if (b.K >= 5.5) K -= 0.42 * fx.potassiumBinder
+    if (upper.success) K -= Math.max(0, K - 4.1) * Math.min(1, upper.urine / 1750)
+    K -= Math.min(renal.potassiumRemoval, Math.max(0, K - 4))
+  }
+  if (b.K < 3.5 && !m.diabetic) K += 0.32 * fx.potassiumSupplement
+  K -= 0.13 * fx.beta + 0.24 * fx.urine
+  K += -0.19 * competing.depletion - 0.38 * competing.shift + 0.38 * competing.renal
+  return Math.max(1.4, K - m.shift - m.insulinK + (m.diabetic ? m.replacement : 0))
+}
+
+// ECG observations are captured once, at acquisition. No electrolyte result
+// is disclosed by the tracing. Limit dynamic descriptions to the authored
+// conduction phenotypes and do not replace concurrent ECG pathology.
+export function potassiumECG(p: Patient, now: number, tasks: Task[]): string | undefined {
+  if (p.c.labs.K < 5.5 || /偽性/.test(p.c.dx)) return
+  const baseline = p.c.results.心電図 ?? ''
+  if (!/尖鋭|T波増高|高いT波|接合部調律/.test(baseline)) return
+  const r = response(p, now, tasks, delivered(p, now))
+  if (r.metabolic.calcium > 0.25)
+    return '心筋保護後。伝導障害の増悪はみられず。血清Kの低下を意味しないため再検が必要。'
+  if (r.potassium < 5.8)
+    return baseline.includes('接合部調律')
+      ? '接合部調律。QRS延長は目立たなくなったが、徐脈が残存。'
+      : '尖鋭なT波は目立たず。血清Kの再検と再上昇に注意。'
+  if (r.potassium >= 6.5 && (r.soluteTime > 0 || r.removed > 0 || (r.metabolic.gi && r.minutes > 120))) {
+    const rhythm = p.c.vitals.hr < 60 ? '徐脈、' : ''
+    return rhythm + 'T波の尖鋭化が目立ち、QRS幅はやや延長。伝導障害の進行に注意。'
+  }
+  if (r.potassium < p.c.labs.K - 0.4 && /尖鋭|T波増高|高いT波/.test(baseline))
+    return 'T波増高はやや軽減。血清Kの再検が必要。'
 }

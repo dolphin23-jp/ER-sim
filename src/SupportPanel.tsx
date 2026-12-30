@@ -1,5 +1,15 @@
 import { Field, type ChartView } from './chartUi'
 import { presets, asFields, describeNiv, nivDraft } from './niv'
+export function SupportWarning({ ctx }: { ctx: ChartView }) {
+  const latest = ctx.patient.readings[0]?.v
+  if (!latest || (latest.gcs >= 14 && latest.sbp >= 90)) return null
+  return (
+    <p className="ec-panel ec-warn">
+      直近の意識または血圧に注意。気道確保の必要性、陽圧による循環への影響を再評価してください。
+    </p>
+  )
+}
+
 export function SupportPanel({ ctx }: { ctx: ChartView }) {
   const { patient: p, patch, locked } = ctx
   const n = nivDraft(p.draft)
@@ -18,11 +28,7 @@ export function SupportPanel({ ctx }: { ctx: ChartView }) {
     <div className="ec-stack">
       <b>NPPV ・ {p.niv ? '設定変更' : '開始'}</b>
       {p.niv && <small>現在　{p.oxygen}</small>}
-      {p.readings[0] && (p.readings[0].v.gcs < 14 || p.readings[0].v.sbp < 90) && (
-        <p className="ec-panel ec-warn">
-          直近の意識または血圧に注意。気道確保の必要性、陽圧による循環への影響を再評価してください。
-        </p>
-      )}
+      <SupportWarning ctx={ctx} />
       <div className="ec-wrap">
         {Object.entries(presets).map(([label, a]) => (
           <button

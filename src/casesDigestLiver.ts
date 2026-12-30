@@ -319,6 +319,7 @@ export const hepatobiliary: Frame[] = [
     {
       social: '配偶者が付き添い。',
       history: '肝硬変、肝細胞癌の治療歴。',
+      region: { エコー: ['腹部', '骨盤'] },
       past: { Hb: 12.6 },
       consult: ['外科当直', '消化器内科', '三次救急へ転送相談'],
       time: 9,

@@ -86,6 +86,10 @@ export type Task = Request & {
   result?: string
   values?: Record<string, number>
   read?: boolean
+  readAt?: number
+  evacuating?: boolean
+  assistance?: boolean
+  acceptanceAt?: number
   remaining?: number
   until?: number
   batch?: number
@@ -98,6 +102,7 @@ export type Plan = {
   recheck?: number
   morning?: string
   at: number
+  acceptedAt?: number
   snapshot?: {
     reading?: Reading
     diagnoses: Diagnosis[]
@@ -119,6 +124,16 @@ export type Patient = {
   readings: Reading[]
   oxygen: string
   niv?: import('./niv').Support
+  renalHistory?: import('./dialysis').RenalRecord[]
+  weaning?: import('./niv').Weaning
+  unresolvedSince?: number
+  nextSafety?: number
+  lastSafety?: number
+  wardRearm?: number
+  wardBaseline?: Reading
+  wardObservedAt?: number
+  wardCallStart?: number
+  handoffItems?: string[]
   monitor: boolean
   course: number
   responses?: number[]
@@ -172,6 +187,8 @@ export type Config = {
   specialty: string
   seed: number
   scenario: '当直' | '演習' | '腎臓' | '個別'
+  focusTraining?: '通常' | '高齢者の複数問題' | '非典型の時間依存疾患' | '入院後の再悪化'
+  comparison?: { index: number; presentation?: string; seed?: number; rows: Record<string, string> }
   caseIndex?: number
   presentation?: number
   caseSeed?: number
@@ -210,7 +227,7 @@ export type Action = (
   | { type: 'handover' }
   | { type: 'respond' }
   | { type: 'recheck'; minutes: number }
-  | { type: 'cancel' | 'read' | 'resume' | 'urgent'; id: string }
+  | { type: 'cancel' | 'read' | 'resume' | 'urgent' | 'evacuate' | 'assist'; id: string }
 ) &
   WithPatient
 /** Simulation time is seconds since midnight at the start of day 1. */

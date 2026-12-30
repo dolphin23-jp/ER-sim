@@ -403,6 +403,18 @@
   color: var(--ec-primary);
   font-size: 13px;
 }
+.ec-chart button.ec-schedule {
+  display: none;
+}
+.ec-chart .ec-confirm-item {
+  border-top: 1px solid #c7d9ea;
+  margin-top: 7px;
+  padding-top: 7px;
+}
+.ec-chart .ec-confirm-item > b {
+  font-size: 12px;
+  color: var(--ec-muted);
+}
 .ec-chart .ec-orderbar b {
   margin-right: auto;
 }
@@ -623,11 +635,129 @@
     grid-template-columns: 1fr;
   }
 }
-@media (min-height: 820px) {
+/* Measure the actual chart viewport, including when an alert expands the app header. */
+.tabcontent.chart {
+  container-type: size;
+}
+@media (min-height: 631px) {
   @container (min-width:750px) {
     .ec-chart .ec-review {
       position: sticky;
       top: 122px;
+      max-height: calc(100cqh - 194px);
+    }
+    .ec-chart button.ec-schedule {
+      display: inline-flex;
+      border: 1px solid var(--ec-line);
+    }
+    .ec-chart .ec-review .ec-card {
+      max-height: inherit;
+      gap: 6px;
+      padding: 10px;
+    }
+    .ec-chart .ec-review-body,
+    .ec-chart .ec-order-issue {
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+    .ec-chart .ec-order-issue {
+      max-height: 78px;
+      flex: none;
+    }
+    .ec-chart .ec-review :is(.ec-title, .ec-schedule, .ec-block) {
+      flex: none;
+    }
+    .ec-chart .ec-review :is(button, select) {
+      scroll-margin-block: 5px;
+    }
+  }
+}
+/* Give short touch screens one fixed action row. The page tabs and the
+   patient ID remain visible. On narrow screens the dock follows the order. */
+@media (max-height: 630px) and (orientation: landscape) {
+  .ec-chart .ec-head {
+    display: flex;
+    align-items: center;
+  }
+  .ec-chart .ec-id {
+    padding: 0 6px;
+    flex-wrap: nowrap;
+    flex: 1;
+  }
+  .ec-chart .ec-id > span:last-child {
+    display: none;
+  }
+  .ec-chart .ec-id > .ec-badge {
+    flex: none;
+    white-space: nowrap;
+  }
+  .ec-chart .ec-id b {
+    font-size: 13px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ec-chart .ec-tabs {
+    width: clamp(272px, 55%, 520px);
+    max-width: calc(100% - 64px);
+    padding: 0;
+  }
+  .ec-chart .ec-tabs button {
+    font-size: 12px;
+    padding: 4px 0;
+    min-height: 40px;
+  }
+  .ec-chart .ec-body,
+  .ec-chart .ec-target {
+    scroll-margin-block-start: 44px;
+  }
+  .ec-chart :is(button, summary, select) {
+    scroll-margin-block: 44px 50px;
+  }
+  .ec-chart .ec-dock {
+    padding-block: 3px;
+  }
+  .ec-chart:has(.ec-orderbar) .ec-dock {
+    position: static;
+  }
+  .ec-chart .ec-orders {
+    display: flex;
+    align-items: stretch;
+  }
+  .ec-chart .ec-orderbar {
+    display: flex;
+    bottom: 0;
+    padding-block: 2px;
+  }
+  .ec-chart .ec-orderbar button {
+    min-height: 40px;
+  }
+  .ec-chart button.ec-wide {
+    display: inline-flex;
+  }
+  @container (min-width:490px) {
+    .ec-chart:has(.ec-orderbar) .ec-dock {
+      position: sticky;
+      width: 42cqw;
+      grid-template-columns: 1.35fr 1fr 1fr;
+      padding: 2px 5px;
+      gap: 4px;
+    }
+    .ec-chart:has(.ec-orderbar) .ec-dock button {
+      min-height: 40px;
+      font-size: 13px;
+    }
+    .ec-chart:has(.ec-orderbar) .ec-dock svg {
+      display: none;
+    }
+    .ec-chart .ec-orderbar {
+      width: 54cqw;
+      align-self: flex-end;
+    }
+  }
+  @container (max-width:399px) {
+    .ec-chart .ec-id b {
+      display: none;
     }
   }
 }

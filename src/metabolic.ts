@@ -72,13 +72,28 @@ export function metabolism(
       ? Math.min(0.8 * rise((at - kTeam.end!) / 60, 5, 150), Math.max(0, 4.1 - b.K + loss))
       : 0
 
+  // Carry changes during interruptions into the next run. A stop, an automatic
+  // K hold and the end of a management window all leave the same kind of gap.
+  const interrupt = (off: number) => {
+    if (!diabetic || off <= 0 || minutes === 0) return
+    const relapse = rise(off, 15, 300)
+    if (dka) ketone += Math.max(0, baselineKetone - ketone) * relapse
+    // Residual action wanes before glucose rises again. Do not reset the prior nadir.
+    fall *= 1 - 0.8 * rise(off, 15, 225)
+    kLoss *= 1 - 0.35 * relapse
+  }
   // Integrate across actual switches, not the number of UI refreshes.
   // The managed preset includes glucose support once needed. The other
   // preset exposes falling glucose. Neither automatically orders fluid resuscitation.
   for (const [i, t] of insulin.entries()) {
     paused = false
-    if (t.detail?.includes('持続中止')) continue
-    const duration = Math.min(720, ((insulin[i + 1]?.end ?? now) - t.end!) / 60)
+    const interval = ((insulin[i + 1]?.end ?? now) - t.end!) / 60
+    if (t.detail?.includes('持続中止')) {
+      interrupt(interval)
+      continue
+    }
+    const duration = Math.min(720, interval)
+    let deliveredMinutes = 0
     const support = t.detail?.includes('糖併用を調整') ?? false
     if (i === insulin.length - 1 && duration < 720) {
       running = true
@@ -100,28 +115,23 @@ export function metabolism(
         paused = true
         break
       }
+      deliveredMinutes += dt
       minutes += dt
       kLoss = Math.min(1.65, kLoss + dt * (diabetic ? 0.0045 : 0.008))
-      const water = fluidResponse(p, at, 0).freeWater
-      const total = [...(p.ivPrevious ?? []), ...(p.iv ? [p.iv] : [])].reduce(
-        (sum, bag) =>
-          sum +
-          Math.min(
-            bag.amount,
-            (Math.max(0, Math.min(at, bag.stopped ?? at) - bag.started) * bag.rate) / 3600,
-          ),
-        0,
-      )
-      const isotonic = Math.max(0, total - water)
+      const { isotonic } = fluidResponse(p, at)
       const rate = dka ? 0.93 : 0.74
       const allowed = Math.max(0, b.血糖 - (support && diabetic ? 184 : 42) - hydrationEffect(isotonic))
-      fall += Math.min(rate * dt, Math.max(0, allowed - fall))
+      // Switching to managed glucose support may restore a prior deficit, not
+      // merely prevent any further fall. Keep the change bounded per interval.
+      const gap = allowed - fall
+      fall += gap >= 0 ? Math.min(rate * dt, gap) : support && diabetic ? Math.max(-1.05 * dt, gap) : 0
       if (diabetic)
         ketone = Math.max(
           0.35,
           ketone - (dt / 60) * (isotonic >= 300 ? 0.95 : 0.56) * (support || b.血糖 - fall > 72 ? 1 : 0.25),
         )
     }
+    interrupt(interval - deliveredMinutes)
   }
   const replacement = fx.potassiumSupplement * 0.48 + managedK(now, kLoss)
   const insulinOn = running && !paused
@@ -131,11 +141,6 @@ export function metabolism(
   if ((gi || insulin.length) && fx.glucoseAge >= 5 && fx.glucoseAge < 90)
     delta += 78 * pulse(fx.glucoseAge, 0, 5, 15, 90)
   glucose = Math.round(Math.max(24, glucose + delta + sugarFromBag))
-  const last = insulin.at(-1)
-  if (dka && minutes > 0 && !running && last && ketone > 0.6) {
-    const off = last.detail?.includes('持続中止') ? age(last) : age(last) - 720
-    ketone += Math.max(0, baselineKetone - ketone) * rise(off, 15, 300)
-  }
   const recovery = dka ? Math.max(0, (baselineKetone - ketone) / Math.max(1, baselineKetone - 0.35)) : 0
   return {
     gi,

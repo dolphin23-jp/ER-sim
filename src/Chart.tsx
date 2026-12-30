@@ -1,3 +1,4 @@
+import { bedsideChoices } from './bedside'
 import { extraProblems } from './geriatric'
 import { renalCourse } from './dialysis'
 import Trends from './Trends'
@@ -41,6 +42,7 @@ import {
   type Patch,
 } from './chartUi'
 import ChartOrders from './chartOrders'
+import { openItems } from './ward'
 import ChartPlan, { Handoff } from './chartPlan'
 import './chart.css'
 
@@ -105,7 +107,8 @@ function Work({ ctx, tasks }: { ctx: ChartView; tasks: Task[] }) {
       {tasks.map((t) => {
         const remaining =
           t.state === '予約' ? t.at + (t.delay || 0) : t.state === '結果待ち' ? t.report : t.end
-        const action = (type: 'urgent' | 'cancel' | 'resume') => send({ type, id: t.id, pid: p.id })
+        const action = (type: 'urgent' | 'cancel' | 'resume' | 'evacuate' | 'assist') =>
+          send({ type, id: t.id, pid: p.id })
         return (
           <div className="ec-row" key={t.id}>
             <div className="ec-line">
@@ -124,6 +127,19 @@ function Work({ ctx, tasks }: { ctx: ChartView; tasks: Task[] }) {
               </small>
               {!locked && (
                 <div className="ec-wrap">
+                  {t.state === '実施中' && ['CT', 'MRI', 'X線'].includes(t.name) && !t.evacuating && (
+                    <button className="ec-link ec-danger" onClick={() => action('evacuate')}>
+                      撮影中止・退室
+                    </button>
+                  )}
+                  {t.state === '待機' &&
+                    t.reason === '医師待ち' &&
+                    t.kind === 'treat' &&
+                    !t.name.startsWith('透析') && (
+                      <button className="ec-link" onClick={() => action('assist')}>
+                        外科当直に応援依頼
+                      </button>
+                    )}
                   {t.state === '保留' && (
                     <button className="ec-link" onClick={() => action('resume')}>
                       再開
@@ -262,6 +278,15 @@ function Overview({ ctx }: { ctx: ChartView }) {
           </div>
         )}
         {p.status === '引継待ち' && <Handoff ctx={ctx} />}
+        {p.status === '入院中' && (
+          <Section title="病棟の継続事項">
+            {openItems(p, ctx.tasks, sim.now).map((x) => (
+              <p key={x}>{x}</p>
+            ))}
+            {!openItems(p, ctx.tasks, sim.now).length && <p>現在の未完了指示はありません。</p>}
+            <button onClick={() => go('方針')}>指示簿を確認</button>
+          </Section>
+        )}
         {!!unread.length && (
           <div className="ec-panel ec-warn ec-line">
             <strong>未確認の検査結果 {unread.length}件</strong>
@@ -407,8 +432,27 @@ function Exam({ ctx }: { ctx: ChartView }) {
   const { patient: p, active, locked, order } = ctx
   const pending = active.filter((t) => t.kind === 'ask' || t.kind === 'exam')
   const panel = (title: string, kind: 'ask' | 'exam') => {
-    const choices = Object.keys(p.c[kind])
+    const { main, more } = bedsideChoices(p, kind)
+    const choices = [...main, ...more]
     const request = (name: string): Request => ({ name, kind })
+    const buttons = (items: string[]) => (
+      <div className="ec-options">
+        {items.map((name) => {
+          const working = pending.find((t) => t.name === name)
+          return (
+            <button
+              key={name}
+              disabled={locked || !!working}
+              onClick={() => order([request(name)])}
+              className={p.known[name] ? 'ec-done' : ''}
+            >
+              {working ? <Hourglass size={13} /> : p.known[name] ? <Check size={15} /> : null}
+              {name}
+            </button>
+          )
+        })}
+      </div>
+    )
     return (
       <Section
         title={
@@ -418,22 +462,8 @@ function Exam({ ctx }: { ctx: ChartView }) {
           </>
         }
       >
-        <div className="ec-options">
-          {choices.map((name) => {
-            const working = pending.find((t) => t.name === name)
-            return (
-              <button
-                key={name}
-                disabled={locked || !!working}
-                onClick={() => order([request(name)])}
-                className={p.known[name] ? 'ec-done' : ''}
-              >
-                {working ? <Hourglass size={13} /> : p.known[name] ? <Check size={15} /> : null}
-                {name}
-              </button>
-            )
-          })}
-        </div>
+        {buttons(main)}
+        <Fold title={kind === 'ask' ? '追加問診・情報照会' : 'さらに詳しく診察'}>{buttons(more)}</Fold>
         <Pairs
           rows={choices
             .filter((k) => p.known[k])
@@ -452,7 +482,7 @@ function Exam({ ctx }: { ctx: ChartView }) {
   return (
     <>
       <p className="ec-note">
-        項目を選ぶと医師が移動し、終了後に所見が届きます。確認済みの項目を選ぶと再評価します。
+        項目を選ぶと医師が移動し、終了後に所見が届きます。確認済みの項目を選ぶと再評価します。持参薬やアレルギーの確認後は照会・詳細問診を追加できます。
       </p>
       {pending.length > 0 && (
         <Section title="医師の作業">

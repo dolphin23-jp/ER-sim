@@ -16,7 +16,7 @@ try {
   p.setDefaultTimeout(6800)
   const tap = async (name) => p.getByRole('button', { name, exact: true }).first().click()
   await p.goto(process.env.ER_LIVE || new URL('/ER-sim/', site.resolvedUrls.local[0]).href)
-  await p.getByText('学習用 v0.7').waitFor()
+  await p.getByText('学習用 v0.8').waitFor()
   await tap('症例集')
   const list = p.locator('.librows')
   await list.locator('button').filter({ hasText: '017' }).first().click()

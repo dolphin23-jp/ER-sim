@@ -38,7 +38,8 @@ type Response = { gain: number; unload: number; ventilation: number; drop: numbe
 export type Support = { at: number; started: number; settings: NIV; from: Response }
 const zero = { gain: 0, unload: 0, ventilation: 0, drop: 0 }
 export function beginNiv(p: Patient, at: number, settings = presets.標準) {
-  p.niv = { at, started: p.niv?.started ?? at, from: nivResponse(p, at) ?? zero, settings }
+  p.niv = { at, started: p.niv?.started ?? at, from: nivResponse(p, at) ?? residualSupport(p, at), settings }
+  delete p.weaning
   p.oxygen = describeNiv(settings)
 }
 export function nivResponse(p: Patient, now: number): Response | undefined {
@@ -57,5 +58,25 @@ export function nivResponse(p: Patient, now: number): Response | undefined {
     gain: blend(from.gain, Math.min(15, (n.fio - 21) * 0.23 + n.epap * recruitment * 0.88) * tolerance, 5),
     unload: blend(from.unload, Math.min(8, target * 5 + n.epap * recruitment * 0.48 * tolerance), 25),
     drop: blend(from.drop, Math.max(0, n.epap + ps * 0.22 - 4) * (frail ? 2.6 : 1.1), 8),
+  }
+}
+
+// Mechanical support ends quickly; the accumulated change in venous CO₂
+// washes out over a longer interval, including during a move to plain oxygen.
+export type Weaning = { at: number; from: Response }
+export function endNiv(p: Patient, at: number) {
+  const from = nivResponse(p, at)
+  if (from) p.weaning = { at, from }
+  delete p.niv
+}
+export function residualSupport(p: Patient, now: number): Response {
+  if (!p.weaning) return zero
+  const { from, at } = p.weaning
+  const elapsed = Math.max(0, (now - at) / 60)
+  return {
+    ventilation: from.ventilation * Math.exp(-elapsed / 16),
+    gain: from.gain * (1 - rise(elapsed, 0, 4)),
+    unload: from.unload * (1 - rise(elapsed, 0, 6)),
+    drop: from.drop * (1 - rise(elapsed, 0, 3)),
   }
 }

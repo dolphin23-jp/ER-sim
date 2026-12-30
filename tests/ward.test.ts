@@ -52,12 +52,15 @@ test('日付をまたいだ時刻指定・持参薬と閾値の連絡', () => {
   })
   advance(s, s.tasks.at(-1)!.end! - s.now)
   assert.equal(p.nextCall, s.now + 900)
-  p.v.hr = 120
+  // A ward recheck samples the current curve, independent of the last notification.
+  p.c.vitals = { ...p.c.vitals, hr: 120 }
   act(s, { type: 'recheck', pid, minutes: 1 })
   advance(s, 60)
   assert.equal(p.callAfter, s.now + 300)
   const due = s.now + 300
   advance(s, 300)
+  assert.equal(p.readings[0].at, due)
+  assert.equal(p.readings[0].v.hr, 120)
   assert.ok(s.notices.some((n) => n.at === due && n.text.includes('脈拍変動')))
 })
 test('撮影部位、専門科と腎疾患モードの整合', () => {

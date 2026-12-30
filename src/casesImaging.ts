@@ -64,35 +64,172 @@ const regions: Record<string, string[]> = {
     '蜂窩織炎',
   ],
 }
+// Resolve a quick order from the information actually shown to the player.
+export function defaultImageArea(chief: string): string {
+  if (/めまい|ぐるぐる|頭痛|意識|けいれん|呂律/.test(chief)) return '頭部'
+  if (/腹|尿|みぞおち|嘔吐|下痢|便|黄疸|わき腹/.test(chief)) return '腹部'
+  if (/胸|息|咳|呼吸|痰|動悸|肺|喀血/.test(chief)) return '胸部'
+  if (/手首|足首/.test(chief)) return '四肢'
+  if (/頸|首の痛|のど|咽|嚥下|声が/.test(chief)) return '頸部'
+  if (/腰痛|背中|背部|脊椎/.test(chief)) return '脊椎'
+  if (/骨盤|股関節|鼠径|陰部|肛門/.test(chief)) return '骨盤'
+  if (/下肢|上肢|足|腕|脚|膝|肘|肩|指|シャント/.test(chief)) return '四肢'
+  if (/頭|意識|めまい|ぐるぐる|視|眼|耳|しびれ|顔|言葉|話|呂律|けいれん/.test(chief)) return '頭部'
+  return '胸部'
+}
+
 const noStudy = 'この部位の所見は未収載です。陰性所見とは区別してください。'
+
+const surveys: Record<string, string[]> = {
+  胸腹部: ['胸部', '腹部'],
+  胸腹骨盤部: ['胸部', '腹部', '骨盤'],
+  腹骨盤部: ['腹部', '骨盤'],
+}
+
+// A site may be reachable from more than one view (e.g. the axilla on ultrasound).
+// For reports spanning distinct fields, retain only observations in the requested field.
+// Full reports remain available when every site was acquired.
+const slices: Record<number, Record<string, Record<string, string>>> = {
+  5: { CT: { 腹部: '観察範囲で腸管拡張や遊離ガスなし。直腸は撮影範囲外。', 骨盤: '直腸内に便塊。' } },
+  13: { エコー: { 腹部: '膀胱内に少量の尿あり。両側腎盂に拡張なし。', 骨盤: '膀胱内に少量の尿あり。' } },
+  19: { エコー: { 腹部: '水腎症なし。膀胱内の尿は少量。', 骨盤: '膀胱内の尿は少量。' } },
+  21: {
+    CT: { 腹部: '下腹部まで膀胱が拡張。', 骨盤: '膀胱拡張、前立腺腫大。' },
+    エコー: { 腹部: '膀胱の著明な拡張。両側腎盂軽度拡張。', 骨盤: '膀胱の著明な拡張。' },
+  },
+  22: { CT: { 腹部: '左腎盂は軽度拡張。下部尿管は撮影範囲外。', 骨盤: '左下部尿管に4 mmの石灰化。' } },
+  33: {
+    CT: { 腹部: '小腸の拡張あり。撮影範囲内で明らかな遊離ガスなし。', 骨盤: '骨盤内の小腸に口径変化。' },
+  },
+  38: { CT: { 骨盤: '右大腿骨頸部に骨折。骨盤輪の連続性は保たれる。', 四肢: '右大腿骨頸部に骨折。' } },
+  71: {
+    エコー: {
+      腹部: '両側の腎盂に拡張なし。排尿後の膀胱内は少量の尿のみで壁の評価は限定的。',
+      骨盤: '排尿後の膀胱内は少量の尿のみで壁の評価は限定的。',
+    },
+  },
+  72: { エコー: { 腹部: '膀胱内に中等量の尿。腎盂拡張なし。', 骨盤: '膀胱内に中等量の尿。' } },
+  75: { エコー: { 腹部: '膀胱内尿貯留と両側水腎症。', 骨盤: '膀胱内尿貯留。前立腺の腫大。' } },
+  223: { CT: { 腹部: '下行結腸に連続する壁肥厚。著明な拡張なし。', 骨盤: '直腸から口側に連続する壁肥厚。' } },
+  226: { CT: { 腹部: '小腸の拡張あり。骨盤内の移行部は評価範囲外。', 骨盤: '右鼠径管内に小腸を認める。' } },
+  243: { エコー: { 腹部: '肝表面から突出する腫瘤。モリソン窩に液体あり。', 骨盤: '骨盤内に液体あり。' } },
+  301: {
+    CT: { 腹部: '観察範囲で遊離ガスや明らかな壁肥厚なし。', 骨盤: '直腸内に大きな便塊と周囲の液状便。' },
+  },
+  315: {
+    CT: { 腹部: '両側の腎盂と上部尿管が拡張。', 骨盤: '骨盤壁に沿う軟部影に両側尿管が巻き込まれている。' },
+    エコー: { 腹部: '両側腎盂と上部尿管が拡張。膀胱内尿は少量。', 骨盤: '膀胱内尿は少量。' },
+  },
+  446: {
+    CT: {
+      胸部: '造影CTで左鎖骨下動脈分岐より遠位の胸部大動脈に内膜フラップ。下端へ続く。',
+      腹部: '造影CTで腹部大動脈に内膜フラップ。撮影範囲の上下端に続く。',
+      骨盤: '造影CTで左総腸骨動脈に内膜フラップと真腔狭小化。中枢側の範囲は判定できない。',
+    },
+  },
+  466: {
+    CT: {
+      胸部: '食道裂孔から胸腔内へ胃上部が脱出。',
+      腹部: '噴門側の胃が食道裂孔に向かい、撮影範囲内で閉塞や壁内ガスなし。',
+    },
+  },
+  467: {
+    CT: {
+      胸部: '横隔膜より上に著しく拡張した胃があり、大彎と小彎の位置が逆転。',
+      腹部: '食道裂孔で胃の両端が狭窄。頭側の広がりは評価範囲外。',
+    },
+  },
+  475: {
+    CT: {
+      腹部: '小腸に拡張あり。高度の拡張が下腹部まで続く。',
+      骨盤: '右恥骨筋と外閉鎖筋の間に小腸が入り込む。',
+    },
+  },
+  566: { エコー: { 腹部: '膀胱内推定800 mL以上。水腎症なし。', 骨盤: '膀胱内推定800 mL以上。前立腺腫大。' } },
+  568: { エコー: { 腹部: '膀胱内尿量約210 mL。両腎盂拡張なし。', 骨盤: '膀胱内尿量約210 mL。' } },
+  569: { CT: { 腹部: '上部尿路にガスなし。', 骨盤: '膀胱壁が肥厚し壁内に小気泡が全周性に並ぶ。' } },
+  570: {
+    CT: { 腹部: '右水腎症。左腎は摘出後。', 骨盤: '右下部尿管に7 mmの結石。' },
+    エコー: { 腹部: '膀胱虚脱。右腎盂拡張。', 骨盤: '膀胱虚脱。' },
+  },
+  571: { エコー: { 腹部: '排尿後残尿は約15 mL。水腎なし。', 骨盤: '排尿後残尿は約15 mL。' } },
+  640: {
+    CT: {
+      腹部: '小腸に拡張あり。下方の移行部は評価範囲外。',
+      骨盤: '右鼠径靱帯より尾側、大腿静脈内側に小腸が嵌入。腸管壁は造影不良。',
+    },
+  },
+  660: {
+    CT: {
+      腹部: '左腸腰筋内の大きな高吸収域が尾側へ連続。造影早期から内部に点状の造影剤漏出。',
+      骨盤: '左腸腰筋内の大きな高吸収域。頭側への広がりは判定できない。',
+    },
+  },
+  726: {
+    CT: {
+      胸部: '造影CTで下行大動脈内に内膜フラップ。尾側へ続く。',
+      腹部: '造影CTで腹部大動脈内に内膜フラップ。左腎動脈起始部の真腔が狭小化。',
+      骨盤: '造影CTで左総腸骨動脈に内膜フラップ。真腔は狭小。',
+    },
+  },
+}
+
+// Keep anatomical findings visible without inferring perfusion or a bleeding site.
+// Cases covering multiple sites are handled separately, after cropping.
+const plainCT: Record<number, string> = {
+  316: '左腎は腫大。',
+  476: '腸間膜血管が渦巻き状に集まり、近接する2か所で小腸が狭窄。',
+  487: '膵尾部の膵管に拡張。',
+  496: '腹腔内出血なし。',
+  526: '頸椎前面に液体貯留。咽頭気道を圧排。',
+  527: '右内頸静脈周囲の脂肪織濃度上昇。',
+  604: '右下葉胸膜直下に楔状の濃度上昇あり。',
+  643: '腸管気腫なし。',
+  647: '結腸全体に壁浮腫。遊離ガスなし。',
+  650: '上行結腸にクリップあり。遊離ガスなし。',
+  653: '胆嚢周囲の脂肪織濃度上昇。',
+  672: '右篩骨洞の陰影と隣接する眼窩脂肪の濃度上昇。',
+  725: '上行大動脈の拡大と心嚢液あり。',
+  728: '右室拡大。',
+}
+
+function imageReport(c: CaseData, name: keyof NonNullable<CaseData['region']>, detail: string) {
+  const selected = detail.match(
+    /(?:^|対象[ 　]+)(胸腹骨盤部|腹骨盤部|胸腹部|頭部|頸部|胸部|腹部|骨盤|四肢|脊椎|主訴に対応する部位)(?=$|[ 　／])/,
+  )?.[1]
+  if (!selected && /対象[ 　]+/.test(detail)) return noStudy
+  const area = !selected || selected === '主訴に対応する部位' ? defaultImageArea(c.chief) : selected
+  const requested = surveys[area] ?? [area]
+  const parts = slices[c.number ?? 0]?.[name]
+  const sites = parts
+    ? Object.keys(parts)
+    : (c.region?.[name] ?? Object.keys(regions).filter((k) => regions[k].includes(c.dx)))
+  const visible = sites.filter((site) => requested.includes(site))
+  if (!visible.length) return noStudy
+  let report = c.results[name]
+  if (parts && visible.length < sites.length) report = visible.map((k) => parts[k]).join('')
+  if (name === 'CT' && !detail.includes('造影')) {
+    if (c.dx === '肺血栓塞栓症') return '肺野に広い浸潤影なし。今回の撮影条件では肺動脈内の血栓の評価は困難。'
+    if (c.dx === '急性大動脈解離')
+      return '上行大動脈の拡張と石灰化の内側偏位。心嚢液少量。血管内腔の評価には限界あり。'
+    if (/造影|充盈欠損|内膜フラップ|濃染/.test(report)) {
+      let plain = plainCT[c.number ?? 0] ?? ''
+      if (c.number === 660) plain = report.split('造影早期')[0]
+      if (c.number === 640)
+        plain = report.split('腸管壁は造影')[0] + (visible.includes('腹部') ? '口側小腸が拡張。' : '')
+      return plain + '単純撮影のため、血流と造影効果は評価できません。'
+    }
+  }
+  return report
+}
 
 // 体幹や四肢の検査を頼んだときに、異なる部位の症例所見を開示しない。
 export function caseReport(c: CaseData, name: string, detail = ''): string | undefined {
   if (name === '培養' && c.dx === '急性腎盂腎炎' && detail.includes('検体 ') && !detail.includes('検体 尿')) {
     return '速報なし。最終報告は後日。結果の追跡が必要。'
   }
-  if (['CT', 'MRI', 'エコー', 'X線'].includes(name)) {
-    const area = detail.match(/(?:^|対象 )(胸腹部|頭部|頸部|胸部|腹部|骨盤|四肢|脊椎)(?:$| )/)?.[1]
-    const requested = area === '胸腹部' ? ['胸部', '腹部'] : area ? [area] : []
-    const specific = c.region?.[name as keyof NonNullable<CaseData['region']>]
-    if (
-      requested.length &&
-      !requested.some((k) => (specific ? specific.includes(k) : regions[k].includes(c.dx)))
-    )
-      return noStudy
-    if (
-      name === 'CT' &&
-      !detail.includes('造影') &&
-      /造影欠損|造影不良|造影効果|造影CT|造影早期|造影で|造影域/.test(c.results.CT)
-    )
-      return '今回の単純撮影では、血流と造影効果の評価に制限があります。造影所見は取得していません。'
-    if (name === 'CT' && c.dx === '肺血栓塞栓症' && !detail.includes('造影')) {
-      return '肺野に広い浸潤影なし。今回の撮影条件では肺動脈内の血栓の評価は困難。'
-    }
-    if (name === 'CT' && c.dx === '急性大動脈解離' && !detail.includes('造影')) {
-      return '上行大動脈の拡張と石灰化の内側偏位。心嚢液少量。血管内腔の評価には限界あり。'
-    }
-  }
+  if (name === 'CT' || name === 'MRI' || name === 'エコー' || name === 'X線')
+    return imageReport(c, name, detail)
   return c.results[name]
 }
 

@@ -1,0 +1,68 @@
+.courseReview {
+  border: 1px solid #c9dce3;
+  border-radius: 14px;
+  padding: 14px;
+  margin: 18px 0;
+  background: #f8fcfd;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.courseReview h3:first-child {
+  margin: 0 0 10px;
+}
+.courseReview h4 {
+  margin: 14px 0 3px;
+  color: #18526b;
+  font-size: 14px;
+}
+.courseReview p {
+  margin: 5px 0;
+  font-size: 14px;
+}
+.courseReview .courseTip {
+  border-left: 3px solid #138172;
+  padding: 6px 10px;
+  background: #e3f6f2;
+}
+.coursePair,
+.courseCompare,
+.courseEvent {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  min-width: 0;
+}
+.coursePair {
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  margin-top: 10px;
+}
+.coursePair > div {
+  background: white;
+  padding: 10px;
+  border-radius: 9px;
+  border: 1px solid #dce7ed;
+}
+.coursePair h4 {
+  margin: 0;
+}
+.coursePair b {
+  color: #a53e21;
+}
+.courseEvent {
+  grid-template-columns: 64px minmax(0, 1fr);
+  border-bottom: 1px solid #dfebed;
+  padding: 7px 0;
+}
+.courseCompare {
+  grid-template-columns: 1fr 1.2fr 1.2fr;
+  gap: 1px;
+  background: #d9e6ee;
+}
+.courseCompare > * {
+  background: white;
+  padding: 6px;
+  font-size: 13px;
+}
+.courseCompare b {
+  background: #e6f1f6;
+}

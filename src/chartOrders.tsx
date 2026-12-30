@@ -1,10 +1,19 @@
+import { isDialyzing } from './dialysis'
+import { defaultImageArea } from './casesImaging'
 import { urgentCare } from './acute'
-import { SupportPanel } from './SupportPanel'
-import { describeNiv, nivDraft } from './niv'
+import { SupportPanel, SupportWarning } from './SupportPanel'
+import { asFields, describeNiv, nivDraft, presets } from './niv'
 import { DrugSearch } from './DrugSearch'
 import { drugName } from './drugs'
 import { ivFluids, hdFluids, continuousFluid, anticoagulants, ProductReferences } from './chartDrugs'
-import { medicines, categoryChoices, DrugCard, medicationDraft, latestLab } from './chartDrugs'
+import {
+  medicines,
+  categoryChoices,
+  DrugCard,
+  medicationDraft,
+  latestLab,
+  norepinephrineRates,
+} from './chartDrugs'
 import { useRef } from 'react'
 import {
   ArrowDown,
@@ -52,7 +61,9 @@ const bundles: Record<string, string[]> = {
   関節痛: ['血算', '生化学', '炎症反応', '尿酸', '血沈'],
 }
 const imaging = ['エコー', 'X線', 'CT', 'MRI']
-const bedside = treatments.filter((n) => !medicines.includes(n) && n !== '透析' && !urgentCare[n])
+const bedside = treatments.filter(
+  (n) => !medicines.includes(n) && !['透析', '透析終了', '昇圧薬終了'].includes(n) && !urgentCare[n],
+)
 const yesNo = ['あり', 'なし', '確認中']
 const dialysisMain: Choice[] = [
   ['purpose', '導入目的', ['体液過剰', '電解質異常', '酸塩基異常', '尿毒症', '維持透析', 'その他']],
@@ -183,24 +194,51 @@ const standardHD = {
   watch: '全項目',
   after: '全項目',
 }
+const intermittent = {
+  ...standardHD,
+  purpose: '電解質異常',
+  solution: hdFluids[0],
+  dialysate: '500 mL/min',
+}
+const continuous = {
+  ...standardHD,
+  purpose: '電解質異常',
+  where: 'ICU',
+  solution: continuousFluid,
+  blood: '100 mL/min',
+  duration: '24時間',
+}
 quick.透析 = {
-  'HD・溶質除去': {
-    ...standardHD,
-    mode: 'HD',
-    purpose: '電解質異常',
-    solution: hdFluids[0],
-    dialysate: '500 mL/min',
-  },
+  'HD・溶質除去': { ...intermittent, mode: 'HD' },
   'ECUM・除水のみ': { ...standardHD, mode: 'ECUM', purpose: '体液過剰', uf: '1000 mL' },
-  'CHD・持続透析': {
-    ...standardHD,
-    mode: 'CHD',
-    purpose: '電解質異常',
-    where: 'ICU',
-    solution: continuousFluid,
-    blood: '100 mL/min',
-    duration: '24時間',
-    dialysate: '1000 mL/h',
+  'HDF・透析濾過': {
+    ...intermittent,
+    mode: 'HDF',
+    dilution: '後希釈',
+    substitution: '8 L',
+  },
+  'SLED・低効率透析': {
+    ...intermittent,
+    mode: 'SLED',
+    duration: '6時間',
+    blood: '150 mL/min',
+    dialysate: '300 mL/min',
+  },
+  'CHD・持続透析': { ...continuous, mode: 'CHD', dialysate: '1000 mL/h' },
+  'CHF・持続濾過': {
+    ...continuous,
+    mode: 'CHF',
+    dilution: '前希釈',
+    substitution: '1000 mL/h',
+    filtration: '1000 mL/h',
+  },
+  'CHDF・持続透析濾過': {
+    ...continuous,
+    mode: 'CHDF',
+    dilution: '前希釈',
+    substitution: '500 mL/h',
+    filtration: '500 mL/h',
+    dialysate: '500 mL/h',
   },
 }
 function configure(ctx: ChartView, n: string): Choice[] {
@@ -224,7 +262,19 @@ function configure(ctx: ChartView, n: string): Choice[] {
       [
         n + 'Area',
         '対象',
-        ['主訴に対応する部位', '頭部', '頸部', '胸部', '腹部', '骨盤', '四肢', '脊椎', '胸腹部'],
+        [
+          '主訴に対応する部位',
+          '頭部',
+          '頸部',
+          '胸部',
+          '腹部',
+          '骨盤',
+          '四肢',
+          '脊椎',
+          '胸腹部',
+          ...(n === 'CT' ? ['胸腹骨盤部'] : []),
+          ...(['CT', 'エコー'].includes(n) ? ['腹骨盤部'] : []),
+        ],
       ],
       ...(['CT', 'MRI'].includes(n)
         ? [[n + 'Contrast', '撮影条件', ['単純', '造影', '単純＋造影']] as Choice]
@@ -270,7 +320,12 @@ function DialysisSummary({ ctx }: { ctx: ChartView }) {
         </button>
       </div>
       <p className="ec-note">
-        導入の条件を記録して担当部署へ依頼します。透析開始後の回路管理は担当範囲外です。
+        経過に反映 ・
+        方式、アクセス、時間、各流量、補液量・方式、目標除水量、数値指定の除水速度。速度が「一定・段階的・担当と協議」のときは時間と目標量から一定速度で計算します。
+      </p>
+      <p className="ec-note">
+        記録のみ ・
+        目的、実施場所、膜と面積、製剤・抗凝固、監視項目、終了時確認。再検査は別途依頼してください。
       </p>
     </div>
   )
@@ -280,6 +335,8 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
   const { patient: p, patch, go, tasks, active, locked, order } = ctx
   const details = useRef<HTMLDivElement>(null)
   const review = useRef<HTMLDivElement>(null)
+  const timing = useRef<HTMLDivElement>(null)
+  const scrollToNiv = () => details.current?.querySelector('[data-niv]')?.scrollIntoView({ block: 'start' })
   const form = p.draft
   const isTreat = form.page === '治療'
   const base = isTreat ? 'tx' : 'test'
@@ -287,11 +344,40 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
   const draft = list.filter((name) => form[base + name] === '1')
   const urgent = form[base + 'urgent'] === '1',
     later = form[base + 'later']
-  const setItems = (add: string[], remove: string[] = []) =>
-    patch(Object.fromEntries([...add.map((n) => [base + n, '1']), ...remove.map((n) => [base + n, ''])]))
   const latestCr = latestLab(tasks, 'Cr')?.values?.Cr
   const fields = (n: string) => configure(ctx, n)
   const medication = (name: string) => medicationDraft(ctx, 'rx.' + name, categoryChoices(name), form)
+  const dialysis = isDialyzing(p, ctx.sim.now)
+  const lastPressor = tasks
+    .filter((t) => t.state === '完了' && ['昇圧薬', '昇圧薬終了'].includes(t.name))
+    .sort((a, b) => (a.end ?? 0) - (b.end ?? 0))
+    .at(-1)
+  const pressor = lastPressor?.name === '昇圧薬' ? lastPressor : undefined
+
+  // Clear the parameters owned by the removed item, including fields hidden
+  // after a change of device or modality. Keep other patients/pages untouched.
+  function clearItems(remove: string[]) {
+    const keys = remove.flatMap((n) => [
+      base + n,
+      ...fields(n).map(([k]) => k),
+      ...(medicines.includes(n) ? ['', '.dose', '.review'].map((suffix) => 'rx.' + n + suffix) : []),
+      ...(n === '透析' ? ['solution', 'dialysate', 'dilution', 'substitution', 'filtration'] : []),
+      ...(n === '酸素投与' ? ['highO2'] : []),
+      ...(n === 'NPPV' ? Object.keys(asFields(nivDraft({}))) : []),
+    ])
+    if (remove.length && draft.every((n) => remove.includes(n))) keys.push(base + 'urgent', base + 'later')
+    const reset = Object.fromEntries(keys.map((k) => [k, '']))
+    if (remove.includes('昇圧薬')) reset['rx.昇圧薬.rate'] = norepinephrineRates[0]
+    return reset
+  }
+  const setItems = (add: string[], remove: string[] = []) => {
+    const next = Object.fromEntries(add.map((n) => [base + n, '1']))
+    if (add.includes('NPPV')) {
+      if (p.niv) Object.assign(next, asFields(p.niv.settings))
+      requestAnimationFrame(scrollToNiv)
+    }
+    patch({ ...clearItems(remove), ...next })
+  }
   const filled = { ...form }
   // A new result or a modality change may invalidate an unconfirmed choice.
   for (const n of draft)
@@ -301,13 +387,16 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
   const orderDetails = (n: string) => {
     if (n === 'NPPV') return describeNiv(nivDraft(form))
     const detail = fieldsToRecord(fields(n), filled)
-    if (medicines.includes(n) && !medication(n).drug?.doses.length) return medication(n).detail
-    if (medicines.includes(n))
-      return (
-        medication(n).detail +
-        ' ／ ' +
-        (medication(n).drug?.route.includes('持続') ? '開始のみ' : '今回1回のみ')
-      )
+    if (imaging.includes(n)) {
+      if (!detail.対象 || detail.対象 === '主訴に対応する部位') detail.対象 = defaultImageArea(p.c.chief)
+      if (n === 'CT' || n === 'MRI') detail.撮影条件 ||= '単純'
+    }
+    if (medicines.includes(n)) {
+      const rx = medication(n)
+      if (!rx.drug?.doses.length) return rx.detail
+      if (n === '昇圧薬') return rx.detail + (pressor ? ' ／ 持続変更' : ' ／ 持続開始')
+      return rx.detail + ' ／ ' + (rx.drug.route.includes('持続') ? '開始のみ' : '今回1回のみ')
+    }
     return detailOf(detail)
   }
   const firstIssue = draft.flatMap((n) => {
@@ -317,9 +406,19 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
       return ['先のNPPV指示が完了してから再設定してください。']
     if (urgentCare[n] && active.some((t) => t.name === n))
       return ['同じ処置を依頼中です。実施状況を確認してください。']
+    if (n === '昇圧薬' || n === '昇圧薬終了') {
+      if (draft.includes('昇圧薬') && draft.includes('昇圧薬終了'))
+        return ['昇圧薬の開始・変更と終了は別々に依頼してください。']
+      if (active.some((t) => ['昇圧薬', '昇圧薬終了'].includes(t.name)))
+        return ['昇圧薬の指示が進行中です。経過で確認してください。']
+      if (n === '昇圧薬終了' && !pressor) return ['投与中の昇圧薬がありません。']
+    }
+    if (n === '透析終了' && !dialysis) return ['準備中または実施中の血液浄化がありません。']
+    if ((n === '透析' || n === '透析終了') && active.some((t) => ['透析', '透析終了'].includes(t.name)))
+      return ['血液浄化の指示が進行中です。経過で確認してください。']
     if (n === '透析') {
-      if (p.renalSession || active.some((t) => t.name === '透析'))
-        return ['この演習では1患者につき血液浄化1回までです。経過で進行を確認してください。']
+      if (dialysis)
+        return ['血液浄化の準備・実施中です。「透析終了」または終了確認後に再度依頼してください。']
       if (filled.uf === 'DWまで' && (!p.c.dryWeight || !p.known.体重と尿量))
         return ['DWと現在体重の問診情報が必要です。確認できない場合は除水目標を再検討してください。']
       const missing = fields(n).filter(([k]) => !filled[k])
@@ -333,29 +432,20 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
     if (medicines.includes(n) && medication(n).invalid) return [n + ' ・ ' + medication(n).invalid]
     return []
   })[0]
+  // The confirmation card and submission must use the very same payload.
+  const items: Request[] = draft.map((name) => ({
+    name,
+    ...(name === 'NPPV' ? { niv: nivDraft(form) } : {}),
+    detail: orderDetails(name) || undefined,
+    drugId: medicines.includes(name) ? medication(name).drug?.id : undefined,
+    urgent,
+    delay: spanChoice(later) * 60,
+    kind: !isTreat ? 'test' : consults.includes(name) ? 'consult' : 'treat',
+  }))
   const submit = () => {
-    if (firstIssue || !draft.length || locked) return
-    const items: Request[] = draft.map((name) => ({
-      name,
-      ...(name === 'NPPV' ? { niv: nivDraft(form) } : {}),
-      detail: orderDetails(name) || undefined,
-      drugId: medicines.includes(name) ? medication(name).drug?.id : undefined,
-      urgent,
-      delay: spanChoice(later) * 60,
-      kind: !isTreat ? 'test' : consults.includes(name) ? 'consult' : 'treat',
-    }))
+    if (firstIssue || !items.length || locked) return
     order(items)
-    patch({
-      ...Object.fromEntries(
-        draft
-          .filter((n) => medicines.includes(n))
-          .flatMap((n) => ['', '.dose', '.review'].map((suffix) => ['rx.' + n + suffix, ''])),
-      ),
-      ...Object.fromEntries(draft.map((n) => [base + n, ''])),
-      [base + 'urgent']: '',
-      [base + 'later']: '',
-      page: '経過',
-    })
+    patch({ ...clearItems(draft), page: '経過' })
   }
   const options = (names: string[]) => (
     <div className="ec-options">
@@ -370,7 +460,7 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
       ))}
     </div>
   )
-  const selectedExtra = draft.filter((n) => fields(n).length || medicines.includes(n))
+  const selectedExtra = draft.filter((n) => n === 'NPPV' || fields(n).length || medicines.includes(n))
   const repeating = draft.filter((n) => active.some((t) => t.name === n))
   const done = draft.filter((n) => tasks.some((t) => t.name === n && t.state === '完了'))
   return (
@@ -421,7 +511,7 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
             >
               {options(['心電図', ...imaging])}
               <p className="ec-note">
-                撮影部位と条件を詳細設定で選択できます。所見は文章で届き、設定のない部位は「未収載」と表示します。
+                撮影部位と条件を詳細設定で選択できます。省略時は主訴から部位を選び、CT・MRIは単純撮影とします。所見は文章で届き、設定のない部位は「未収載」と表示します。
               </p>
             </Section>
             <Section title="追加検査・穿刺検体">
@@ -460,7 +550,6 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
                   専門科連携は個別用量を省略した演習用の指示です。DKAのK補充管理は腎機能・尿量とKを確認して依頼し、再検を指示してください。実施完了後に効果を評価します。
                 </small>
               </Fold>
-              {draft.includes('NPPV') && <SupportPanel ctx={ctx} />}
               {draft.includes('尿量測定') && (
                 <p className="ec-note">
                   時間尿量を設定した症例で測定を開始します。導尿は別の指示です。測定記録は経過から確認できます。
@@ -497,6 +586,7 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
                     [key]: drugName(rx),
                     [key + '.dose']: '',
                     [key + '.review']: '',
+                    ...(rx.group === '昇圧薬' ? { [key + '.rate']: norepinephrineRates[0] } : {}),
                   })
                   requestAnimationFrame(() => {
                     const card = details.current?.querySelector<HTMLElement>('[data-rx="' + rx.group + '"]')
@@ -507,9 +597,16 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
                   })
                 }}
               />
-              {options(medicines)}
+              {pressor && (
+                <div className="ec-panel ec-iv">
+                  <b>昇圧薬 持続中 ・ {stamp(pressor.end!)}から</b>
+                  <p>{pressor.detail}</p>
+                  <small>「昇圧薬」で薬剤・速度を変更できます。</small>
+                </div>
+              )}
+              {options(pressor || draft.includes('昇圧薬終了') ? [...medicines, '昇圧薬終了'] : medicines)}
               <p className="ec-note">
-                分類を選び、詳細設定で薬剤と適応を指定します。電子添文に基づく成人の用量例です。今回の投与・開始のみを依頼します。上限、相互作用、禁忌を網羅せず、実際の診療には使えません。
+                分類を選び、詳細設定で薬剤と適応を指定します。電子添文に基づく成人の用量例です。持続昇圧薬は変更と終了を指示できます。上限、相互作用、禁忌を網羅せず、実際の診療には使えません。
               </p>
             </Section>
             <Section
@@ -520,7 +617,21 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
                 </>
               }
             >
-              {options(['透析'])}
+              {dialysis && (
+                <div className="ec-panel ec-iv">
+                  <b>
+                    {p.renalSession?.mode} ・ {p.dialysisAt ? '準備中' : '実施中'}
+                  </b>
+                  {p.dialysisAt ? (
+                    <p>{stamp(p.dialysisAt)} 開始予定</p>
+                  ) : (
+                    p.dialysisEnd && <p>{stamp(p.dialysisEnd)} 終了予定</p>
+                  )}
+                  <small>「透析終了」で準備を中止するか、実施中の血液浄化を終了します。</small>
+                </div>
+              )}
+              {options(['透析', ...(dialysis || draft.includes('透析終了') ? ['透析終了'] : [])])}
+              <small>終了後は条件を選び直して再導入できます。</small>
             </Section>
             <Section
               title={
@@ -546,7 +657,11 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
               }
             >
               {selectedExtra.map((n) =>
-                medicines.includes(n) ? (
+                n === 'NPPV' ? (
+                  <div key={n} data-niv="" className="ec-target">
+                    <SupportPanel ctx={ctx} />
+                  </div>
+                ) : medicines.includes(n) ? (
                   <Fold
                     key={n}
                     title={n}
@@ -594,7 +709,8 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
                         {n === '透析' && (
                           <>
                             <small>
-                              アクセスは患者ごとに確認します。除水量・抗凝固・実施場所も確認してください。
+                              初期の目標除水量はECUMで1,000
+                              mL、他は除水なしです。循環動態や体重に応じて除水量・速度を調整し、アクセス・抗凝固・実施場所を確認してください。
                             </small>
                             <Fields
                               rows={fields(n).filter(([k]) => k === 'access')}
@@ -618,7 +734,18 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
                     ) : (
                       <Fields rows={fields(n)} form={filled} patch={patch} />
                     )}
-                    {n === '輸液' && <ProductReferences items={[filled.ivType]} />}
+                    {n === '輸液' && (
+                      <>
+                        <small>確認項目は記録のみです。再検査や観察は別に指示してください。</small>
+                        <ProductReferences items={[filled.ivType]} />
+                      </>
+                    )}
+                    {imaging.includes(n) && (
+                      <small>移動手段と看護師同伴は記録のみで、搬送の人員や所要時間は変わりません。</small>
+                    )}
+                    {['固定', 'モニター'].includes(n) && (
+                      <small>処置を実施します。詳細欄は記録のみです。</small>
+                    )}
                     {n === '透析' && <ProductReferences items={fields(n).map(([id]) => filled[id])} />}
                   </Fold>
                 ),
@@ -655,73 +782,111 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
             )
           }
         >
-          <div className="ec-panel">
-            <b>
-              {p.id} ・ {p.c.age}歳 {p.c.sex}性
-            </b>
-            <p>{draft.join('、') || '依頼する項目を選択してください。'}</p>
-            {draft
-              .filter((n) => quick[n] || n === 'NPPV')
-              .map((n) => (
-                <p key={n}>{orderDetails(n)}</p>
-              ))}
-            {draft
-              .filter((n) => medicines.includes(n))
-              .map((n) => {
-                const rx = medication(n)
-                return (
-                  rx.drug && (
-                    <p key={n}>
-                      <strong>
-                        {rx.drug.label}　{rx.dose || '用量未選択'}
-                      </strong>
-                      <br />
-                      {rx.drug.route} ・ {rx.drug.indication}
-                    </p>
+          <div className="ec-review-body ec-stack">
+            <div className="ec-panel">
+              <b>
+                {p.id} ・ {p.c.age}歳 {p.c.sex}性
+              </b>
+              {!items.length && <p>依頼する項目を選択してください。</p>}
+              <p>
+                {items
+                  .filter((item) => !item.detail)
+                  .map((item) => item.name)
+                  .join('、')}
+              </p>
+              {items
+                .filter((item) => item.detail)
+                .map(({ name, detail, drugId }) => {
+                  if (name === 'NPPV') {
+                    const preset = Object.keys(presets).find((key) => describeNiv(presets[key]) === detail)
+                    return (
+                      <div key={name} className="ec-confirm-item">
+                        <b>{preset || '個別設定'}</b>
+                        <p>{detail}</p>
+                        <button className="ec-link" onClick={scrollToNiv}>
+                          NPPVの設定変更 <ChevronRight size={14} />
+                        </button>
+                        <SupportWarning ctx={ctx} />
+                      </div>
+                    )
+                  }
+                  const [label, dose, ...rest] = detail!.split(' ／ ')
+                  return (
+                    <div key={name} className="ec-confirm-item">
+                      <b>{name}</b>
+                      {drugId && dose ? (
+                        <>
+                          <p>
+                            <strong>
+                              {label}　{dose}
+                            </strong>
+                          </p>
+                          <p>{rest.join(' ／ ')}</p>
+                        </>
+                      ) : (
+                        <p>{detail}</p>
+                      )}
+                    </div>
                   )
-                )
-              })}
-            {!!selectedExtra.length && (
-              <button
-                className="ec-link ec-wide"
-                onClick={() => details.current?.scrollIntoView({ block: 'start' })}
-              >
-                詳細設定へ
-                <ChevronRight size={14} />
-              </button>
+                })}
+              {selectedExtra.some((n) => n !== 'NPPV') && (
+                <button
+                  className="ec-link ec-wide"
+                  onClick={() => details.current?.scrollIntoView({ block: 'start' })}
+                >
+                  詳細設定へ
+                  <ChevronRight size={14} />
+                </button>
+              )}
+            </div>
+            {!!done.length && (
+              <div className="ec-panel ec-warn">
+                前回の実施　
+                {done
+                  .map(
+                    (n) =>
+                      n + ' ' + stamp(tasks.filter((t) => t.name === n && t.state === '完了').at(-1)!.at),
+                  )
+                  .join('、')}
+              </div>
             )}
+            {!!repeating.length && (
+              <div className="ec-panel ec-warn">
+                進行中の依頼があります。{repeating.join('、')}。同じ条件の依頼は重複登録されません。
+              </div>
+            )}
+            <div ref={timing} className="ec-stack">
+              <Field
+                title="開始予定"
+                value={later}
+                options={['5分後', '15分後', '30分後', '60分後', '120分後', '240分後']}
+                placeholder="今すぐ"
+                change={(v) => patch({ [base + 'later']: v })}
+              />
+              <div className="ec-switch">
+                <button aria-pressed={!urgent} onClick={() => patch({ [base + 'urgent']: '' })}>
+                  通常
+                </button>
+                <button aria-pressed={urgent} onClick={() => patch({ [base + 'urgent']: '1' })}>
+                  至急
+                </button>
+              </div>
+            </div>
           </div>
-          {!!done.length && (
-            <div className="ec-panel ec-warn">
-              前回の実施　
-              {done
-                .map(
-                  (n) => n + ' ' + stamp(tasks.filter((t) => t.name === n && t.state === '完了').at(-1)!.at),
-                )
-                .join('、')}
+          {firstIssue && (
+            <div role="status" className="ec-panel ec-warn ec-order-issue">
+              {firstIssue}
             </div>
           )}
-          {!!repeating.length && (
-            <div className="ec-panel ec-warn">
-              進行中の依頼があります。{repeating.join('、')}。同じ条件の依頼は重複登録されません。
-            </div>
+          {!firstIssue && !!items.length && (
+            <button
+              className="ec-link ec-schedule"
+              onClick={() => timing.current?.scrollIntoView({ block: 'nearest' })}
+            >
+              {urgent ? '至急' : '通常'} ・ {later || '今すぐ'}
+              {later ? '（' + stamp(ctx.sim.now + items[0].delay!) + '予定）' : ''}　変更
+            </button>
           )}
-          <Field
-            title="開始予定"
-            value={later}
-            options={['5分後', '15分後', '30分後', '60分後', '120分後', '240分後']}
-            placeholder="今すぐ"
-            change={(v) => patch({ [base + 'later']: v })}
-          />
-          <div className="ec-switch">
-            <button aria-pressed={!urgent} onClick={() => patch({ [base + 'urgent']: '' })}>
-              通常
-            </button>
-            <button aria-pressed={urgent} onClick={() => patch({ [base + 'urgent']: '1' })}>
-              至急
-            </button>
-          </div>
-          {firstIssue && <div className="ec-panel ec-warn">{firstIssue}</div>}
           <button
             className="ec-main ec-block"
             onClick={submit}

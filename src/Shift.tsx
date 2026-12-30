@@ -1,3 +1,4 @@
+import ReviewCourse from './ReviewCourse'
 import { topics } from './topics'
 import { cases } from './cases'
 import Trends from './Trends'
@@ -30,6 +31,7 @@ import { isClosed, places, time, type Sim, type Patient, type Action, type Place
 import { advance, available, pauseDoctor, pending } from './engine'
 import { days, Logo, seasons } from './Setup'
 import { stamp } from './chartUi'
+import { openItems } from './ward'
 import { labUnits } from './cases'
 import type { Task } from './model'
 
@@ -87,6 +89,15 @@ function PatientList({ sim, list, open, title }: { sim: Sim; list: Patient[]; op
               {taskSummary(sim, p)}
               <ChevronRight size={15} />
             </div>
+            {p.bed === 'ward' &&
+              openItems(p, sim.tasks, sim.now).map((line) => (
+                <small
+                  key={line}
+                  style={{ display: 'block', whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+                >
+                  {line}
+                </small>
+              ))}
           </button>
         )
       })}
@@ -458,6 +469,7 @@ export function Review({
                 </details>
               ))}
             <Trends patient={p} tasks={tasks} />
+            <ReviewCourse p={p} tasks={tasks} s={s} />
             <DecisionHistory p={p} tasks={tasks} />
             <h3>診療時の記録</h3>
             {[...p.log].reverse().map((l, i) => (
@@ -558,7 +570,12 @@ export default function Shift({ sim: s, update, send, home, help, warning }: Shi
   const progress =
     (s.now - (s.config.scenario === '演習' ? 81360 : s.config.start * 3600)) /
     (s.end - (s.config.scenario === '演習' ? 81360 : s.config.start * 3600))
-  function speed(v: number) {
+  function speed(v: number, selectOnly = false) {
+    if (selectOnly && !s.speed) {
+      // Changing the next playback rate must not release a manual or urgent pause.
+      rate(v)
+      return
+    }
     s.speed = v
     s.stopReason = ''
     if (v) rate(v)
@@ -845,7 +862,7 @@ export default function Shift({ sim: s, update, send, home, help, warning }: Shi
           <select
             aria-label="時間の速さ"
             value={s.speed || resumeSpeed}
-            onChange={(e) => speed(+e.target.value)}
+            onChange={(e) => speed(+e.target.value, true)}
           >
             {[1, 2, 5, 10, 30, 60, 120, 300].map((n) => (
               <option key={n} value={n}>

@@ -35,6 +35,9 @@ const measures: Record<string, [string, number, number, number]> = {
   BNP: ['pg/mL', 0, 18.4, 14],
 }
 export const labUnits: Record<string, string> = {}
+labUnits.COHb = '%'
+labUnits.血清浸透圧 = 'mOsm/kg'
+labUnits.有効浸透圧 = 'mOsm/kg'
 labUnits.AG = 'mEq/L'
 labUnits['βヒドロキシ酪酸'] = 'mmol/L'
 export const labRanges: Record<string, [number, number]> = {}

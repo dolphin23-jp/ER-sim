@@ -20,7 +20,13 @@ export function ivVolume(p: Patient, now: number) {
   return p.iv ? quantity(p.iv, now) : 0
 }
 export function delivered(p: Patient, now: number) {
-  return (p.ivTotal ?? 0) + ivVolume(p, now)
+  // A historical observation must exclude fluid delivered after that instant,
+  // including previously archived bags. Keep unknown legacy totals intact.
+  let total = (p.ivTotal ?? 0) + ivVolume(p, now)
+  for (const bag of p.ivPrevious ?? []) {
+    if (bag.stopped != null && now < bag.stopped) total -= quantity(bag, bag.stopped) - quantity(bag, now)
+  }
+  return Math.max(0, total)
 }
 // Preserve composition and timing across changes of bag or transfer to a ward.
 // Older saves have a total without composition. Count it only as unclassified fluid.
@@ -43,8 +49,39 @@ export function fluidResponse(p: Patient, now: number, total = delivered(p, now)
   return { total, saline, freeWater, recentSugar, earlier, isotonic: Math.max(0, total - freeWater) }
 }
 
-// Do not add up repeat doses as if there were linear kinetics. Multiple
-// administrations retain the strongest still-active response in each class.
+// The latest completed pressor change replaces the previous infusion. Carry its
+// response forward across each change, regardless of queue order.
+function pressorResponse(p: Patient, now: number, tasks: Task[]) {
+  const changes = tasks
+    .filter(
+      (t) =>
+        t.pid === p.id &&
+        t.kind === 'treat' &&
+        t.state === '完了' &&
+        t.end != null &&
+        t.end <= now &&
+        !t.detail?.includes('判断のみ') &&
+        (t.name === '昇圧薬' || t.name === '昇圧薬終了'),
+    )
+    .sort((a, b) => a.end! - b.end!)
+  let pressure = 0,
+    pulseRate = 0
+  for (const [index, t] of changes.entries()) {
+    const age = ((changes[index + 1]?.end ?? now) - t.end!) / 60
+    const stop = t.name === '昇圧薬終了'
+    const dopamine = t.drugId === 'dopamine'
+    const speed = Number(t.detail?.match(/([0-9.]+)\s*(?:[μµ]g\/kg|mL)\/分/)?.[1])
+    const dose = dopamine ? Math.min(5, speed || 1) : Math.min(1, speed || 0.5)
+    const target = stop ? 0 : dopamine ? 0.12 + 0.13 * dose : 0.45 + dose
+    const pulseTarget = stop ? 0 : dopamine ? 2.2 * dose : -1.5 * dose
+    const fraction = rise(age, 0, stop ? 8 : dopamine ? 9 : 6)
+    pressure += (target - pressure) * fraction
+    pulseRate += (pulseTarget - pulseRate) * fraction
+  }
+  return { pressure, pulseRate }
+}
+// Other repeat doses retain the strongest still-active response in each class.
+// Urinary losses accrue separately so a second dose can produce a new response.
 export function exposure(p: Patient, now: number, tasks: Task[]) {
   let fever = 0,
     beta = 0,
@@ -52,7 +89,6 @@ export function exposure(p: Patient, now: number, tasks: Task[]) {
     steroid = 0,
     diuretic = 0,
     urine = 0,
-    pressor = 0,
     sedation = 0
   let potassiumBinder = 0,
     potassiumSupplement = 0
@@ -66,6 +102,7 @@ export function exposure(p: Patient, now: number, tasks: Task[]) {
     migraine = 0
   const resistant = p.c.labs.Cr > 3 || /腎不全|腎機能低下/.test(p.c.history)
   const limited = /維持透析|維持血液透析|無尿/.test(p.c.history)
+  const pressors = pressorResponse(p, now, tasks)
   for (const t of tasks) {
     if (
       t.pid !== p.id ||
@@ -101,9 +138,10 @@ export function exposure(p: Patient, now: number, tasks: Task[]) {
         diuretic,
         scale * (oral ? pulse(age, 40, 110, 210, 360) : pulse(age, 8, 55, 100, 210)),
       )
-      urine = Math.max(urine, scale * (oral ? rise(age, 45, 315) : rise(age, 10, 165)))
+      // A finite removable volume and diminishing response prevent unbounded
+      // cumulative losses when orders are repeatedly submitted.
+      urine += scale * (oral ? rise(age, 45, 315) : rise(age, 10, 165))
     }
-    if (t.name === '昇圧薬') pressor = Math.max(pressor, pulse(age, 1, 6, 48, 60))
     if (id === 'diazepam') sedation = Math.max(sedation, pulse(age, 1, 5, 15, 55))
     if (id === 'potassium') potassiumSupplement = Math.max(potassiumSupplement, rise(age, 65, 195))
     if (id === 'zirconium' || id?.startsWith('polystyrene'))
@@ -132,8 +170,9 @@ export function exposure(p: Patient, now: number, tasks: Task[]) {
     beta,
     steroid,
     diuretic,
-    urine,
-    pressor,
+    urine: urine <= 1 ? urine : 1 + 2 * (1 - Math.exp(-(urine - 1) / 2)),
+    pressor: pressors.pressure,
+    pressorPulse: pressors.pulseRate,
     sedation,
     potassiumBinder,
     potassiumSupplement,

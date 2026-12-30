@@ -47,6 +47,7 @@ export function interactions(
   fluids: ReturnType<typeof fluidResponse>,
   fx: ReturnType<typeof exposure>,
   removed: number,
+  deliveredRate = p.renalSession?.rate ?? 0,
 ) {
   const key = p.c.vulnerability
   const air = oxygenSettings(p.oxygen)
@@ -70,9 +71,7 @@ export function interactions(
   const depletion = key === 'potassium' ? fx.urine : 0
   const shift = key === 'loss' ? Math.min(1, fluids.recentSugar / 250) : 0
   const preload =
-    key === 'filtration'
-      ? rise(removed - fluids.isotonic, 200, 1200) * Math.min(1, (p.renalSession?.rate ?? 0) / 600)
-      : 0
+    key === 'filtration' ? rise(removed - fluids.isotonic, 200, 1200) * Math.min(1, deliveredRate / 600) : 0
   return { air, load, co2, renal, depletion, shift, preload }
 }
 export function competingSigns(v: Vitals, t: string[], a: ReturnType<typeof interactions>) {
@@ -86,5 +85,5 @@ export function competingSigns(v: Vitals, t: string[], a: ReturnType<typeof inte
   if (a.renal > 0.35) t.push('時間が経っても飲水が進みません。腎機能を再評価してください')
   v.sbp -= a.preload * 32
   v.hr += a.preload * 12
-  if (a.preload > 0.25) t.push('除水中に冷汗と眼前暗黒感が出ています')
+  if (a.preload > 0.25) t.push('除水に伴い冷汗と眼前暗黒感が出ています')
 }
