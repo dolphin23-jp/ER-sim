@@ -42,7 +42,7 @@ test('同じCOPDで酸素化と換気補助を区別し、再設定時は途中�
   start(b, presets.換気補助重視)
   assert.ok(view(a, 10).spo2 > view(b, 10).spo2)
   assert.ok(view(b, 35).pH > view(a, 35).pH)
-  assert.equal(view(a, 35)['pCO₂'], 70)
+  assert.ok(view(a, 35)['pCO₂'] > 70, '高FiO₂のCPAPでは換気補助なしにCO₂が蓄積しうる')
   advance(b, 1800)
   const old = structuredClone(b)
   start(b, presets.酸素化重視)

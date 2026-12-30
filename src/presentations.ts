@@ -132,6 +132,7 @@ export const layersFor = (c: CaseData) => {
 export function present(c: CaseData, index: number, base: CaseData) {
   const layer = layersFor(base)[index] ?? options[0]
   layer.apply(c)
+  c.labs.AG = +(c.labs.Na - c.labs.Cl - c.labs['HCO₃⁻']).toFixed(2)
   c.presentation = layer.name
   return c
 }

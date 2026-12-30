@@ -1010,7 +1010,7 @@ export const regimens: Regimen[] = [
     noLimit,
     '眠気に注意。自動車運転時の注意を説明。アナフィラキシー時の救命処置には使わない。',
   ),
-  // These choices record decisions only. The cited insert identifies the product,
+  // Doses are omitted. The user can record a decision or request simulated specialist management. The cited insert identifies the product,
   // not an approved protocol for the non-labelled uses.
   row(
     2492403,

@@ -35,7 +35,11 @@ const measures: Record<string, [string, number, number, number]> = {
   BNP: ['pg/mL', 0, 18.4, 14],
 }
 export const labUnits: Record<string, string> = {}
+labUnits.AG = 'mEq/L'
+labUnits['βヒドロキシ酪酸'] = 'mmol/L'
 export const labRanges: Record<string, [number, number]> = {}
+labRanges.AG = [8, 12]
+labRanges['βヒドロキシ酪酸'] = [0, 0.6]
 export const labBaseline: Record<string, number> = {}
 for (const [key, [units, min, max, baseline]] of Object.entries(measures)) {
   labUnits[key] = units

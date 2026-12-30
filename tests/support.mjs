@@ -16,7 +16,7 @@ try {
   p.setDefaultTimeout(6800)
   const tap = async (name) => p.getByRole('button', { name, exact: true }).first().click()
   await p.goto(process.env.ER_LIVE || new URL('/ER-sim/', site.resolvedUrls.local[0]).href)
-  await p.getByText('学習用 v0.6').waitFor()
+  await p.getByText('学習用 v0.7').waitFor()
   await tap('症例集')
   await p.getByLabel('鑑別テーマ').selectOption('new')
   const list = p.locator('.librows')
@@ -55,7 +55,7 @@ try {
   await tap('終了して振り返る')
   await p.getByText('併せて評価するプロブレム').waitFor()
   assert.deepEqual(errors, [])
-  console.log('v0.6 伏せた病名、呼吸設定・再指示と複数問題レビュー OK')
+  console.log('v0.7 伏せた病名、呼吸設定・再指示と複数問題レビュー OK')
 } finally {
   await browser.close()
   await site?.close()

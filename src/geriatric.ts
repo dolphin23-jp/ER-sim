@@ -343,6 +343,7 @@ export function alternative(c: CaseData) {
           x.ask['睡眠と呼吸'] = '朝方に頭痛があり、昼に居眠りすることがある。以前の血液ガスでもCO₂高値。'
           if (l['pCO₂'] < 55) {
             l['pCO₂'] = 58
+            l.Cl -= Math.round(31 - l['HCO₃⁻'])
             l['HCO₃⁻'] = 31
             l.pH = 7.35
           }

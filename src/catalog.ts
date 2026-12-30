@@ -1,3 +1,4 @@
+import { urgentCare } from './acute'
 // Minutes from collection to the simulated preliminary report at this facility.
 export const targetedTests: Record<string, number> = {
   イオン化Ca: 8,
@@ -80,6 +81,7 @@ export const treatments = [
   '鎮咳・去痰薬',
   'ビタミン補充',
   '止血薬',
+  ...Object.keys(urgentCare),
 ]
 export const consults = [
   '外科当直',
@@ -107,7 +109,7 @@ export const panels: Record<string, string[]> = {
   生化学: ['BUN', 'Cr', '血糖', 'AST', 'ALT', 'LDH', 'γGTP', 'ALP', 'T-Bil', 'Alb', 'CK', 'リパーゼ'],
   炎症反応: ['CRP'],
   電解質: ['Na', 'K', 'Cl', 'Ca', 'P', 'Mg'],
-  血液ガス: ['pH', 'HCO₃⁻', 'pCO₂', '乳酸'],
+  血液ガス: ['pH', 'HCO₃⁻', 'pCO₂', '乳酸', 'Na', 'K', 'Cl', 'AG'],
   簡易血糖: ['血糖'],
   尿酸: ['尿酸'],
   凝固: ['PT-INR', 'APTT', 'Dダイマー'],

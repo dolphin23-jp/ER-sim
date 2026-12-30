@@ -1,3 +1,4 @@
+import { urgentCare } from './acute'
 import { SupportPanel } from './SupportPanel'
 import { describeNiv, nivDraft } from './niv'
 import { DrugSearch } from './DrugSearch'
@@ -44,12 +45,14 @@ const bundles: Record<string, string[]> = {
   腎障害: ['生化学', '電解質', '血液ガス', '尿検査'],
   外傷: ['血算', '生化学', '凝固'],
   低Na: ['電解質', '生化学', '尿電解質', '血清浸透圧', '尿検査'],
+  高K: ['心電図', '電解質', '血液ガス', '生化学', '簡易血糖'],
+  DKA: ['簡易血糖', '血中ケトン体', '血液ガス', '生化学', '電解質'],
   低K: ['電解質', '生化学', '血液ガス', '尿電解質', '心電図'],
   貧血: ['血算', '生化学', '貧血精査', '白血球分画・末梢血像'],
   関節痛: ['血算', '生化学', '炎症反応', '尿酸', '血沈'],
 }
 const imaging = ['エコー', 'X線', 'CT', 'MRI']
-const bedside = treatments.filter((n) => !medicines.includes(n) && n !== '透析')
+const bedside = treatments.filter((n) => !medicines.includes(n) && n !== '透析' && !urgentCare[n])
 const yesNo = ['あり', 'なし', '確認中']
 const dialysisMain: Choice[] = [
   ['purpose', '導入目的', ['体液過剰', '電解質異常', '酸塩基異常', '尿毒症', '維持透析', 'その他']],
@@ -312,6 +315,8 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
       return ['呼吸補助の指示は一種類ずつ確定してください。']
     if (n === 'NPPV' && active.some((t) => t.name === n))
       return ['先のNPPV指示が完了してから再設定してください。']
+    if (urgentCare[n] && active.some((t) => t.name === n))
+      return ['同じ処置を依頼中です。実施状況を確認してください。']
     if (n === '透析') {
       if (p.renalSession || active.some((t) => t.name === '透析'))
         return ['この演習では1患者につき血液浄化1回までです。経過で進行を確認してください。']
@@ -424,6 +429,9 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
               <p className="ec-note">
                 院内で得られる速報を文章で表示します。未収載の項目は陰性とは判定できません。
               </p>
+              {draft.includes('血液ガス') && (
+                <p>血液ガスは静脈血の想定です。酸素化はSpO₂と呼吸状態で評価します。</p>
+              )}
               {draft.some((n) => samplingProcedures.includes(n)) && (
                 <p className="ec-panel ec-warn">
                   穿刺を伴う検査です。適応・禁忌・出血リスクと同意を確認してください。手技の詳細や合併症は演習に含まれません。
@@ -443,6 +451,15 @@ export default function ChartOrders({ ctx }: { ctx: ChartView }) {
             >
               <Infusion ctx={ctx} />
               {options(bedside)}
+              <Fold title="緊急処置・専門科連携">
+                <p>
+                  選択すると担当チームへ実施を依頼します。診療科への相談とは別の指示です。手技の適応・禁忌と必要な搬送を確認してください。
+                </p>
+                {options(Object.keys(urgentCare))}
+                <small>
+                  専門科連携は個別用量を省略した演習用の指示です。DKAのK補充管理は腎機能・尿量とKを確認して依頼し、再検を指示してください。実施完了後に効果を評価します。
+                </small>
+              </Fold>
               {draft.includes('NPPV') && <SupportPanel ctx={ctx} />}
               {draft.includes('尿量測定') && (
                 <p className="ec-note">

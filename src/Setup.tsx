@@ -68,6 +68,10 @@ export function Help({ close }: { close: () => void }) {
             '「鑑別テーマ」で新着症例や練習したい領域を選び、主訴・来院経路・症例番号で絞り込めます。振り返りから関連症例を選んで比較できます。「診断名を表示」は病名を指定して練習したいときに使います。',
           ],
           [
+            '緊急処置と再検',
+            '「治療」の「緊急処置・専門科連携」で減圧やドレナージを依頼します。高Kは「電解質補正」、DKAは「糖補正」で実施方法を選びます。判断のみ記録では薬効は発生しません。オーダーの高K・DKAセットから再検できます。',
+          ],
+          [
             '薬剤と再評価',
             '「治療」で薬剤名や適応を検索するか、薬効分類から選択します。出典は国内の電子添文です。初期表示は一部の成人用量例です。未確認事項・個別判断がある場合は選択が必要です。「経過」の「治療前後を比較」で測定時刻と値を確認できます。',
           ],
@@ -185,7 +189,7 @@ export default function Setup({ replay, last, start, resume, help, warning }: Pr
               <Settings2 size={21} />
               当直の設定
             </h2>
-            <span className="pilot">学習用 v0.6</span>
+            <span className="pilot">学習用 v0.7</span>
           </div>
           {last && (
             <button className="resume" onClick={resume}>

@@ -1,3 +1,4 @@
+import { protocols } from './metabolic'
 import { ExternalLink, CircleAlert } from 'lucide-react'
 import { inserts } from './drugSources'
 import { drugUrl, drugName, type Regimen, regimens, extraIngredients } from './drugs'
@@ -216,7 +217,7 @@ function reviewConcerns({ patient: p, tasks }: Context, d: Regimen) {
     const mg = latestLab(tasks, 'Mg')?.values?.Mg
     issues.push(mg == null ? 'Mg未確認' : '直近Mg ' + mg + ' mg/dL・蓄積リスクを確認')
   }
-  if (d.group === '電解質補正' || d.id === 'sennoside') {
+  if (d.group === '電解質補正' || d.id === 'insulin' || d.id === 'sennoside') {
     const k = latestLab(tasks, 'K')?.values?.K
     issues.push(k == null ? 'K未確認' : '直近K ' + k + ' mEq/L・適応を要確認')
   }
@@ -287,14 +288,19 @@ export function medicationDraft(
   ].join('|')
   const chosen = form[key + '.review'] === token ? form[key + '.dose'] : undefined
   if (!drug.doses.length) {
-    const dose = chosen === '判断のみ記録' ? chosen : ''
-    const invalid = !dose ? '用量未収載です。入力内容を確認してください。' : ''
+    const dose = chosen && (chosen === '判断のみ記録' || protocols[drug.id]?.includes(chosen)) ? chosen : ''
+    const invalid = !dose
+      ? '実施方法または判断の記録を選択してください。'
+      : dose !== '判断のみ記録' &&
+          ctx.tasks.some((t) => t.drugId === drug.id && !['完了', '取消'].includes(t.state))
+        ? '同じ薬剤の指示が進行中です。'
+        : ''
     return {
       drug,
       dose,
       issues,
       token,
-      detail: [drug.label, drug.indication, '用量未収載・判断のみ記録'].join(' ／ '),
+      detail: [drug.label, drug.indication, '用量未収載・' + dose].join(' ／ '),
       invalid,
     }
   }
@@ -364,7 +370,17 @@ export function DrugCard({
                 <small>上限・範囲　{drug.limit}</small>
               </>
             ) : (
-              <strong>用量未収載 ・ 自動入力なし</strong>
+              <>
+                <strong>用量未収載 ・ 専門科連携で実施</strong>
+                <p>実施を選ぶと薬効が反映されます。判断のみ記録では投与されません。</p>
+                <small>
+                  {drug.id === 'insulin'
+                    ? '演習上の持続管理は最長12時間。糖併用の調整は低下時の糖補給を含みます。補液・再検は別途指示。低K時には保留し、血糖、K、血液ガス、ケトンを再評価してください。'
+                    : drug.id === 'potassium-shift'
+                      ? '一時的にKを移動します。遅発性低血糖とK再上昇に注意し血糖・Kを繰り返し測定してください。'
+                      : '一時的な心筋保護です。心電図とKを再評価してください。'}
+                </small>
+              </>
             )}
           </div>
           <p>{drug.caution}</p>
@@ -393,7 +409,7 @@ export function DrugCard({
           <Field
             title={doseLabel(drug)}
             value={dose}
-            options={drug.doses.length ? drug.doses : ['判断のみ記録']}
+            options={drug.doses.length ? drug.doses : [...(protocols[drug.id] ?? []), '判断のみ記録']}
             change={(v) => patch({ [rxKey + '.dose']: v, [rxKey + '.review']: token })}
             disabled={locked || blocked}
             placeholder={blocked ? '追加投与不可' : '確認後に選択'}

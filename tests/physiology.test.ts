@@ -182,7 +182,10 @@ test('解熱と感染症の治療、閉塞性病変の経過は別に扱う', ()
   const early = at(s, 50),
     late = at(s, 310)
   assert.ok(late.v.temp < early.v.temp && late.labs.乳酸 < early.labs.乳酸)
-  assert.equal(at(blocked, 310).r.antibiotic, 0)
+  const partial = at(blocked, 310).r.antibiotic
+  assert.ok(partial > 0 && partial < late.r.antibiotic)
+  doNow(blocked, '緊急尿路減圧')
+  assert.ok(at(blocked, 270).r.antibiotic > partial)
 })
 test('高血糖下の内因性インスリン所見に低血糖時の注意を表示しない', () => {
   const s = setup(564)

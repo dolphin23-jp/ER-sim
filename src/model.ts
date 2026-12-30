@@ -128,6 +128,7 @@ export type Patient = {
   dialysisEnd?: number
   reassessment?: string
   lastVolume?: number
+  collapseAt?: number
   nextChange: number
   known: Record<string, Entry>
   draft: Record<string, string>

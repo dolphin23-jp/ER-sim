@@ -1,3 +1,6 @@
+import { urgentCare } from './acute'
+import { activeTreatments, metabolism } from './metabolic'
+import { fluidResponse } from './physiology'
 import { balanceDue, readBalance, startBalance } from './balance'
 import { delivered, ivVolume, exposure } from './physiology'
 export { ivVolume } from './physiology'
@@ -304,6 +307,7 @@ function requirements(t: Task): Staff['role'][] {
   if (t.kind === 'test' && samplingProcedures.includes(t.name)) return ['医師', '看護師']
   if (t.kind === 'test' && t.name === '眼圧測定') return ['医師']
   if (t.kind === 'test' && targetedTests[t.name] != null) return ['看護師', '検査技師']
+  if (urgentCare[t.name]) return t.name.startsWith('専門科連携') ? ['看護師'] : ['医師', '看護師']
   if (t.name === 'NPPV') return ['医師', '看護師']
   if (['エコー', '気道管理', '創処置', '固定', '止血'].includes(t.name)) return ['医師', '看護師']
   if (t.name === '簡易血糖') return ['看護師']
@@ -319,6 +323,8 @@ function duration(t: Task) {
   if (t.kind === 'consult') return 150
   if (t.kind === 'transfer') return 420
   if (t.drugId === 'epinephrine' || t.drugId === 'glucose' || t.drugId === 'glucagon') return 45
+  if (urgentCare[t.name]) return urgentCare[t.name] * 60
+  if (t.drugId === 'calcium-protection') return 90
   if (t.drugId === 'verapamil') return 300
   if (t.kind === 'test' && samplingProcedures.includes(t.name)) return t.name === '髄液検査' ? 1200 : 900
   if (t.kind === 'test' && t.name === '眼圧測定') return 300
@@ -440,10 +446,29 @@ function begin(s: Sim, p: Patient, t: Task) {
     }
     if (t.name === '心電図' && exposure(p, s.now, s.tasks).converted)
       t.result = '洞調律。規則的な狭いQRSの頻拍は消失。'
-    if (t.name === '心電図' && /高カリウム|高K血症/.test(p.c.dx) && !/偽性/.test(p.c.dx)) {
+    if (t.name === '血液ガス') t.result = '静脈血。AGは同一検体のNa − Cl − HCO₃⁻（Kを含まず、Alb補正前）。'
+    if (t.name === '血中ケトン体') {
+      const x = sampleLabs(p, s.now, s.tasks, ['βヒドロキシ酪酸'], delivered(p, s.now))['βヒドロキシ酪酸']
+      if (x != null && !(p.c.number === 564 && x >= 8)) t.values = { βヒドロキシ酪酸: x }
+      if (x != null)
+        t.result =
+          p.c.number === 564 && x >= 8
+            ? '測定上限を超える。'
+            : 'βヒドロキシ酪酸 ' + x.toFixed(1) + ' mmol/L。'
+    }
+    if (t.name === '心電図' && p.c.labs.K >= 5.5 && !/偽性/.test(p.c.dx)) {
+      const m = metabolism(
+        p,
+        s.now,
+        activeTreatments(p, s.now, s.tasks),
+        fluidResponse(p, s.now),
+        exposure(p, s.now, s.tasks),
+      )
       const k = sampleLabs(p, s.now, s.tasks, ['K'], delivered(p, s.now)).K
-      if (k < 5.8)
-        t.result = '前回懸念された尖鋭なT波は目立たず、QRS幅の延長なし。血清Kの評価には再検が必要。'
+      if (m.calcium > 0.25)
+        t.result = '心筋保護後。伝導障害の増悪はみられず。血清Kの低下を意味しないため再検が必要。'
+      else if (k < 5.8 && /尖鋭|T波増高|高いT波/.test(p.c.results.心電図))
+        t.result = '尖鋭なT波は目立たず。血清Kの再検と再上昇に注意。'
     }
     if (panels[t.name]) {
       t.values = snapshot(s, p, t.name)
@@ -484,7 +509,11 @@ function report(s: Sim, p: Patient, t: Task) {
     record(s, p, t.name + ' 結果を' + (p.status === '移管済' ? 'ユニット担当へ転送' : '引き継ぎ先へ通知'))
     return
   }
-  const critical = (t.values?.K ?? 0) >= 6.2 || (t.values?.血糖 ?? 120) < 55
+  const critical =
+    (t.values?.K ?? 4) < 3.0 ||
+    (t.values?.pH ?? 7.4) < 7.15 ||
+    (t.values?.K ?? 0) >= 6.2 ||
+    (t.values?.血糖 ?? 120) < 55
   notify(s, p, t.name + ' 結果を受信' + (critical ? ' ・ 要確認' : ''), critical)
 }
 function finishTask(s: Sim, p: Patient, t: Task) {
@@ -566,6 +595,10 @@ function finishTask(s: Sim, p: Patient, t: Task) {
     return
   }
   afterTreatment(p, t, s.now)
+  if (urgentCare[t.name])
+    notify(s, p, t.name + ' ・ 担当チームの処置完了。反応と残る問題を再評価してください')
+  if (t.drugId === 'potassium-shift' || t.drugId === 'insulin')
+    notify(s, p, '血糖とKを経時的に確認してください。再検は別途指示が必要です。')
   if (t.name === 'バイタル再測定' || t.name === 'モニター') measure(s, p, t.name)
   if (t.name === '透析') {
     record(s, p, '血液浄化の条件指示 ・ ' + (t.detail || '詳細なし'))
@@ -600,6 +633,24 @@ function course(s: Sim, p: Patient) {
     notify(s, p, '担当部署から血液浄化終了の連絡 ・ 総除水量 ' + renalCourse(p, s.now).removed + ' mL')
   const r = evaluate(p, s.now, s.tasks, delivered(p, s.now), step)
   const v = p.v
+  // A single interval crossing a threshold is not a death event.
+  const metabolicDanger =
+    (r.metabolic.active && r.measuredGlucose < 40) ||
+    (r.metabolic.dka && r.metabolic.recovery < 0.1 && v.gcs <= 7)
+  const collapse =
+    v.sbp < 60 || v.spo2 < 68 || v.hr < 24 || (v.gcs <= 5 && (v.rr < 9 || v.spo2 < 86)) || metabolicDanger
+  if (collapse && p.c.severity <= 2 && p.course >= 3) {
+    if (p.collapseAt == null) {
+      p.collapseAt = s.now
+      notify(s, p, '危機的な状態が続くおそれがあります。直ちにABCと可逆的原因を再評価してください。', true)
+    }
+    if (s.now - p.collapseAt >= 600) {
+      measure(s, p, '急変時の再評価')
+      close(s, p, '死亡')
+      return
+    }
+    schedule(p, s.now, [2])
+  } else delete p.collapseAt
   const worse =
     p.course > stage ||
     v.spo2 < old.spo2 - 2 ||
@@ -623,7 +674,6 @@ function course(s: Sim, p: Patient) {
   if (worse) {
     notify(s, p, '状態変化 ・ ' + note, true)
     if (p.status === '入院中') p.wardAlert = true
-    if (p.course >= 5 && p.c.severity <= 2 && (v.sbp < 60 || v.spo2 < 68 || v.hr < 24)) close(s, p, '死亡')
   } else if (p.reassessment !== previous || p.course < stage) notify(s, p, '再評価 ・ ' + note)
   else record(s, p, '再評価 ・ ' + note)
 }

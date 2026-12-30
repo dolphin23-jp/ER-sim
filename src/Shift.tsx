@@ -312,6 +312,11 @@ export function Review({
             </div>
             <h3>症例設定上の診断</h3>
             <p className="reviewDx">{p.c.dx}</p>
+            {p.status === '死亡' && (
+              <p>
+                演習条件で危機的な状態が持続しました。時刻・転帰は実際の予後や診療の正誤を示すものではありません。
+              </p>
+            )}
             {p.c.problems && (
               <>
                 <h3>併せて評価するプロブレム</h3>
@@ -363,6 +368,21 @@ export function Review({
             <section className="teaching">
               <h3>振り返りの視点</h3>
               <p>{p.c.review}</p>
+              {p.c.labs.K >= 6 && (
+                <p>
+                  心筋保護・細胞内移動・体外除去を区別し、心電図、K再上昇と遅発性低血糖の確認時刻を振り返ってください。
+                </p>
+              )}
+              {/糖尿病性ケト|正常血糖ケト|劇症1型/.test(p.c.dx) && (
+                <p>
+                  血糖、血中ケトン、K、pHとHCO₃⁻を比較。血糖低下だけで治療終了を判断していないか確認してください。
+                </p>
+              )}
+              {p.c.effects.includes('抗菌薬') && (
+                <p>
+                  疑った感染巣・病原体、抗菌薬の経路と実施時刻、感染源を制御する処置の必要性を確認してください。
+                </p>
+              )}
               {tasks.some((t) => t.name === '透析' && t.state === '完了') && (
                 <p>
                   {p.dialysisStart != null
@@ -386,7 +406,7 @@ export function Review({
                 </p>
               )}
               {tasks.some((t) => t.drugId && t.detail?.includes('判断のみ記録')) && (
-                <p>用量未収載の処置は判断の記録のみです。実施後の薬効を計算していません。</p>
+                <p>「判断のみ記録」の指示では投与も薬効の計算も行いません。</p>
               )}
               {p.c.labs.血糖 < 60 &&
                 tasks.some(

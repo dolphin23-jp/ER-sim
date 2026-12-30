@@ -388,7 +388,7 @@ test('同じ症例の介入前後を比較し、観測記録の時間を逆行�
   const s = demo(),
     other = structuredClone(s),
     until = s.patients[0].nextChange
-  send(s, A, { kind: 'treat', name: '抗菌薬' })
+  send(s, A, { kind: 'treat', name: '抗菌薬', drugId: 'ceftriaxone' })
   advance(s, until - s.now)
   advance(other, until - other.now)
   assert.equal(s.now, other.now)

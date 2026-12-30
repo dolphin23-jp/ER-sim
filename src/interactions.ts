@@ -26,8 +26,16 @@ function retention(p: Patient, now: number, tasks: Task[]) {
   let load = 0
   for (const [i, t] of changes.entries()) {
     const duration = ((changes[i + 1]?.end ?? now) - t.end!) / 60
+    const fio = t.name === '酸素投与' ? oxygenSettings(t.detail ?? '').fio : (t.niv?.fio ?? 21)
+    const ps = t.niv ? t.niv.ipap - t.niv.epap : 0
+    const baseline = p.c.labs['pCO₂']
+    const reserve = rise(baseline, 45, 72)
+    const compensation = rise(p.c.labs['HCO₃⁻'], 24, 33)
+    const risk = Math.min(1, reserve * 0.68 + compensation * 0.32)
+    // Relative exposure above the low-flow range, attenuated by ventilatory support.
+    const oxygenation = rise(p.c.vitals.spo2 + (fio - 21) * 0.23, 82, 96)
     const target =
-      t.name === '酸素投与' ? Math.min(16, Math.max(0, oxygenSettings(t.detail ?? '').fio - 35) * 0.42) : 0
+      Math.min(17, Math.max(0, fio - 35) * 0.44) * risk * (0.5 + 0.5 * oxygenation) * (1 - rise(ps, 0, 10))
     load += (target - load) * (1 - Math.exp(-duration / 32))
   }
   return load
@@ -44,7 +52,7 @@ export function interactions(
   const air = oxygenSettings(p.oxygen)
   const excess = fluids.isotonic - removed - fx.urine * 680
   const load = key === 'reserve' ? Math.min(1, Math.max(0, excess - 0.55 * fluids.earlier - 210) / 510) : 0
-  const co2 = key === 'lung' ? retention(p, now, tasks) : 0
+  const co2 = p.c.labs['pCO₂'] > 45 ? retention(p, now, tasks) : 0
   const renal =
     key === 'kidney'
       ? tasks.reduce(
